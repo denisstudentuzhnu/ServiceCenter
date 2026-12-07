@@ -134,7 +134,7 @@ class Program
         Console.WriteLine("\n=== Довідник категорій ===");
         if (catCount == 0)
         {
-            Console.WriteLine("Довідник порожній.");
+            Console.WriteLine("Довідник порожніій.");
             return;
         }
 
