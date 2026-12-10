@@ -31,6 +31,7 @@ namespace ServiceCenter
                     case "4": AddValue(costs, ref count, ReadDouble("Вартість ремонту, грн: ", 0, 1000000)); Pause(); break;
                     case "5": PrintValues(costs, count); Pause(); break;
                     case "6": ShowStatistics(costs, count); Pause(); break;
+                    case "7": RemoveAt(costs, ref count, ReadInt("Номер для видалення: ", 1, capacity) - 1); Pause(); break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -50,6 +51,7 @@ namespace ServiceCenter
             Console.WriteLine("4 — додати вартість ремонту");
             Console.WriteLine("5 — показати вартості ремонтів");
             Console.WriteLine("6 — показати статистику");
+            Console.WriteLine("7 — видалити за номером");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -177,6 +179,26 @@ namespace ServiceCenter
             Console.WriteLine("Загальна вартість: {0:F2} грн", sum);
             Console.WriteLine("Середня вартість: {0:F2} грн", average);
             Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (номер {1})", max, number);
+        }
+
+        // Видаляє елемент за індексом (номер у таблиці мінус 1), зсуваючи решту вліво.
+        // count іде з ref, бо метод зменшує лічильник. Неправильний індекс — вихід без змін.
+        static void RemoveAt(double[] values, ref int count, int index)
+        {
+            if (index < 0 || index >= count)
+            {
+                Console.WriteLine("Запису з таким номером немає.");
+                return;
+            }
+
+            for (int i = index; i < count - 1; i++)
+            {
+                values[i] = values[i + 1];
+            }
+
+            count--;
+            values[count] = 0; // звільнену комірку обнуляємо
+            Console.WriteLine("Запис видалено. Записів: " + count);
         }
 
         static double CalculateWorkCost(double hours, double rate)
