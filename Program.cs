@@ -32,6 +32,7 @@ namespace ServiceCenter
                     case "5": PrintValues(costs, count); Pause(); break;
                     case "6": ShowStatistics(costs, count); Pause(); break;
                     case "7": RemoveAt(costs, ref count, ReadInt("Номер для видалення: ", 1, capacity) - 1); Pause(); break;
+                    case "8": ShowPassingDemo(); Pause(); break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -52,6 +53,7 @@ namespace ServiceCenter
             Console.WriteLine("5 — показати вартості ремонтів");
             Console.WriteLine("6 — показати статистику");
             Console.WriteLine("7 — видалити за номером");
+            Console.WriteLine("8 — дослід: значиме і посилальне");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -199,6 +201,36 @@ namespace ServiceCenter
             count--;
             values[count] = 0; // звільнену комірку обнуляємо
             Console.WriteLine("Запис видалено. Записів: " + count);
+        }
+
+        // Пробує змінити int-параметр. Це копія, тому в Main нічого не зміниться
+        static void IncreaseInt(int price)
+        {
+            price = price + 100;
+        }
+
+        // Змінює елемент масиву. Масив посилальний, тому зміна буде видна ззовні
+        static void IncreaseFirstElement(double[] costs)
+        {
+            costs[0] = costs[0] + 100;
+        }
+
+        // Дослід: виводить значення до і після виклику обох методів
+        static void ShowPassingDemo()
+        {
+            int diagnostics = 150;
+            double[] repairCosts = { 1200, 850, 2300 };
+
+            Console.WriteLine("1) Значиме (int) передається копією");
+            Console.WriteLine("До виклику:    diagnostics = " + diagnostics);
+            IncreaseInt(diagnostics);
+            Console.WriteLine("Після виклику: diagnostics = " + diagnostics);
+
+            Console.WriteLine();
+            Console.WriteLine("2) Масив передається посиланням");
+            Console.WriteLine("До виклику:    repairCosts[0] = " + repairCosts[0]);
+            IncreaseFirstElement(repairCosts);
+            Console.WriteLine("Після виклику: repairCosts[0] = " + repairCosts[0]);
         }
 
         static double CalculateWorkCost(double hours, double rate)
