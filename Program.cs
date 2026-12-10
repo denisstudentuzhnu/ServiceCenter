@@ -33,7 +33,7 @@ namespace ServiceCenter
                 switch (choice)
                 {
                     case "1":
-                        Console.WriteLine("Виведення таблиці заявок буде додано на наступному кроці.");
+                        ShowAllRequests(ids, clients, devices, issues, accepted, costs, statusIds, count);
                         Pause();
                         break;
                     case "2":
@@ -41,7 +41,7 @@ namespace ServiceCenter
                         Pause();
                         break;
                     case "3":
-                        Console.WriteLine("Заповнення тестовими даними буде додано на наступному кроці.");
+                        SeedTestData(ids, clients, devices, issues, accepted, costs, statusIds, ref count, ref nextId);
                         Pause();
                         break;
                     case "4": ShowAbout(); Pause(); break;
@@ -109,6 +109,136 @@ namespace ServiceCenter
             nextId++;
 
             Console.WriteLine($"Додано заявку №{ids[count - 1]}.");
+        }
+
+        // Повертає текстову назву статусу за числовим кодом
+        static string GetStatusName(int statusId)
+        {
+            switch (statusId)
+            {
+                case 1: return "Нова";
+                case 2: return "В роботі";
+                case 3: return "Готова";
+                case 4: return "Видана";
+                default: return "Невідомо";
+            }
+        }
+
+        // Виводить усі наявні заявки таблицею з вирівнюванням стовпців
+        static void ShowAllRequests(
+            int[] ids,
+            string[] clients,
+            string[] devices,
+            string[] issues,
+            DateTime[] accepted,
+            double[] costs,
+            int[] statusIds,
+            int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Записів поки немає.");
+                return;
+            }
+
+            const int tableWidth = 102;
+            Console.WriteLine("Журнал заявок на ремонт ноутбуків");
+            Console.WriteLine(
+                "{0,4}  {1,-19}{2,-18}{3,-22}{4,11}{5,15}{6,11}",
+                "№", "Клієнт", "Ноутбук", "Несправність", "Дата", "Вартість, грн", "Статус");
+            PrintLine(tableWidth);
+
+            for (int i = 0; i < count; i++)
+            {
+                Console.WriteLine(
+                    "{0,4}  {1,-19}{2,-18}{3,-22}{4,11:dd.MM.yyyy}{5,15:F2}{6,11}",
+                    ids[i],
+                    clients[i],
+                    devices[i],
+                    issues[i],
+                    accepted[i],
+                    costs[i],
+                    GetStatusName(statusIds[i]));
+            }
+
+            PrintLine(tableWidth);
+            Console.WriteLine("Записів: " + count + ".");
+        }
+
+        // Заповнює сховище 6 готовими тестовими заявками без ручного введення
+        static void SeedTestData(
+            int[] ids,
+            string[] clients,
+            string[] devices,
+            string[] issues,
+            DateTime[] accepted,
+            double[] costs,
+            int[] statusIds,
+            ref int count,
+            ref int nextId)
+        {
+            string[] sampleClients =
+            {
+                "Коваленко О. І.",
+                "Мельник Т. В.",
+                "Бондаренко С. М.",
+                "Шевченко А. П.",
+                "Ткаченко М. О.",
+                "Кравчук В. Д."
+            };
+            string[] sampleDevices =
+            {
+                "Lenovo IdeaPad 5",
+                "ASUS VivoBook 15",
+                "HP Pavilion 15",
+                "Acer Aspire 7",
+                "Dell Inspiron 15",
+                "Apple MacBook Air"
+            };
+            string[] sampleIssues =
+            {
+                "Заміна термопасти",
+                "Ремонт живлення",
+                "Заміна матриці екрана",
+                "Чистка після залиття",
+                "Встановлення SSD",
+                "Заміна акумулятора"
+            };
+            DateTime[] sampleDates =
+            {
+                new DateTime(2026, 12, 1),
+                new DateTime(2026, 12, 3),
+                new DateTime(2026, 12, 5),
+                new DateTime(2026, 12, 7),
+                new DateTime(2026, 12, 8),
+                new DateTime(2026, 12, 10)
+            };
+            double[] sampleCosts = { 850.0, 1450.0, 3600.0, 2200.0, 1100.0, 4200.0 };
+            int[] sampleStatuses = { 4, 3, 2, 2, 3, 1 };
+
+            int added = 0;
+            for (int i = 0; i < sampleClients.Length; i++)
+            {
+                if (count == ids.Length)
+                {
+                    Console.WriteLine("Сховище заповнене, частину тестових записів не додано.");
+                    break;
+                }
+
+                ids[count] = nextId;
+                clients[count] = sampleClients[i];
+                devices[count] = sampleDevices[i];
+                issues[count] = sampleIssues[i];
+                accepted[count] = sampleDates[i];
+                costs[count] = sampleCosts[i];
+                statusIds[count] = sampleStatuses[i];
+
+                count++;
+                nextId++;
+                added++;
+            }
+
+            Console.WriteLine("Додано тестових заявок: " + added + ". Усього в сховищі: " + count + ".");
         }
 
         static void ShowWrongChoice()
