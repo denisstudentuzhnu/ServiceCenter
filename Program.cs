@@ -48,6 +48,13 @@ namespace ServiceCenter
                     case "5": RunCostTable(); Pause(); break;
                     case "6": RunWorkloadTable(); Pause(); break;
                     case "7": ShowStatistics(costs, count); Pause(); break;
+                    case "8":
+                        RemoveRequestAt(
+                            ids, clients, devices, issues, accepted, costs, statusIds,
+                            ref count,
+                            ReadInt("Номер рядка для видалення: ", 1, Capacity) - 1);
+                        Pause();
+                        break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -68,6 +75,7 @@ namespace ServiceCenter
             Console.WriteLine("5 — таблиця вартості ремонту");
             Console.WriteLine("6 — завантаження майстрів за тиждень");
             Console.WriteLine("7 — статистика вартості ремонтів");
+            Console.WriteLine("8 — видалити заявку за позицією");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -124,7 +132,23 @@ namespace ServiceCenter
             }
         }
 
-        // Виводить усі наявні заявки таблицею з вирівнюванням стовпців
+        // Рівень Б: рахує підсумкову величину теми (загальну вартість усіх ремонтів), нічого не виводить
+        static double CalculateTotalRevenue(double[] costs, int count)
+        {
+            if (count <= 0)
+            {
+                return 0;
+            }
+
+            double total = 0;
+            for (int i = 0; i < count; i++)
+            {
+                total += costs[i];
+            }
+            return total;
+        }
+
+        // Виводить усі наявні заявки таблицею з вирівнюванням стовпців та підсумковою величиною під нею
         static void ShowAllRequests(
             int[] ids,
             string[] clients,
@@ -162,7 +186,9 @@ namespace ServiceCenter
             }
 
             PrintLine(tableWidth);
+            double totalRevenue = CalculateTotalRevenue(costs, count);
             Console.WriteLine("Записів: " + count + ".");
+            Console.WriteLine("Загальна вартість усіх ремонтів: {0:F2} грн", totalRevenue);
         }
 
         // Заповнює сховище 6 готовими тестовими заявками без ручного введення
@@ -239,6 +265,48 @@ namespace ServiceCenter
             }
 
             Console.WriteLine("Додано тестових заявок: " + added + ". Усього в сховищі: " + count + ".");
+        }
+
+        // Видаляє заявку за індексом, синхронно зсуваючи всі паралельні масиви вліво
+        static void RemoveRequestAt(
+            int[] ids,
+            string[] clients,
+            string[] devices,
+            string[] issues,
+            DateTime[] accepted,
+            double[] costs,
+            int[] statusIds,
+            ref int count,
+            int index)
+        {
+            if (index < 0 || index >= count)
+            {
+                Console.WriteLine("Запису з таким номером рядка немає.");
+                return;
+            }
+
+            int removedId = ids[index];
+            for (int i = index; i < count - 1; i++)
+            {
+                ids[i] = ids[i + 1];
+                clients[i] = clients[i + 1];
+                devices[i] = devices[i + 1];
+                issues[i] = issues[i + 1];
+                accepted[i] = accepted[i + 1];
+                costs[i] = costs[i + 1];
+                statusIds[i] = statusIds[i + 1];
+            }
+
+            count--;
+            ids[count] = 0;
+            clients[count] = string.Empty;
+            devices[count] = string.Empty;
+            issues[count] = string.Empty;
+            accepted[count] = DateTime.MinValue;
+            costs[count] = 0;
+            statusIds[count] = 0;
+
+            Console.WriteLine($"Заявку №{removedId} видалено. Залишилось записів: {count}.");
         }
 
         static void ShowWrongChoice()
