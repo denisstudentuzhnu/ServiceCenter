@@ -30,6 +30,7 @@ namespace ServiceCenter
                     // Введення збираємо тут, у Main, і передаємо в методи параметрами
                     case "4": AddValue(costs, ref count, ReadDouble("Вартість ремонту, грн: ", 0, 1000000)); Pause(); break;
                     case "5": PrintValues(costs, count); Pause(); break;
+                    case "6": ShowStatistics(costs, count); Pause(); break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -48,6 +49,7 @@ namespace ServiceCenter
             Console.WriteLine("3 — завантаження майстрів за тиждень");
             Console.WriteLine("4 — додати вартість ремонту");
             Console.WriteLine("5 — показати вартості ремонтів");
+            Console.WriteLine("6 — показати статистику");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -121,6 +123,60 @@ namespace ServiceCenter
 
             PrintLine(21);
             Console.WriteLine("Записів: " + count);
+        }
+
+        // Шукає найбільше значення та його номер у таблиці (нумерація з 1).
+        // Обидва результати віддаються через out. Для порожнього набору: max = 0, number = 0.
+        static void FindMax(double[] values, int count, out double max, out int number)
+        {
+            if (count == 0)
+            {
+                max = 0;
+                number = 0;
+                return;
+            }
+
+            max = values[0];
+            number = 1;
+            for (int i = 1; i < count; i++)
+            {
+                if (values[i] > max)
+                {
+                    max = values[i];
+                    number = i + 1;
+                }
+            }
+        }
+
+        // Рахує суму та середнє. Перевірка count > 0 захищає від ділення на нуль.
+        static void Statistics(double[] values, int count, out double sum, out double average)
+        {
+            sum = 0;
+            for (int i = 0; i < count; i++)
+            {
+                sum += values[i];
+            }
+
+            average = count > 0 ? sum / count : 0;
+        }
+
+        // Збирає результати двох методів вище й виводить їх
+        static void ShowStatistics(double[] values, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Даних для статистики немає.");
+                return;
+            }
+
+            Statistics(values, count, out double sum, out double average);
+            FindMax(values, count, out double max, out int number);
+
+            Console.WriteLine("Статистика вартості ремонтів");
+            Console.WriteLine("Кількість заявок: " + count);
+            Console.WriteLine("Загальна вартість: {0:F2} грн", sum);
+            Console.WriteLine("Середня вартість: {0:F2} грн", average);
+            Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (номер {1})", max, number);
         }
 
         static double CalculateWorkCost(double hours, double rate)
