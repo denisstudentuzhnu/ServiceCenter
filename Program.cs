@@ -17,6 +17,11 @@ namespace ServiceCenter
         const int ClientMax = 40;
         const int ModelMax = 30;
         const int FaultMax = 60;
+        // Вид текстового поля — від нього залежить, які символи дозволені
+        const int NameField = 1;    // ПІБ клієнта, назва статусу
+        const int ModelField = 2;   // модель ноутбука
+        const int FaultField = 3;   // опис несправності
+
         const int ClientWidth = 22;
         const int ModelWidth = 16;
         const int FaultWidth = 20;
@@ -182,9 +187,9 @@ namespace ServiceCenter
 
             // Спершу збираємо всі поля в локальні змінні,
             // щоб при обриві введення не лишився напівзаповнений запис
-            string client = ReadText("ПІБ клієнта: ", ClientMax);
-            string model = ReadText("Модель ноутбука: ", ModelMax);
-            string fault = ReadText("Опис несправності: ", FaultMax);
+            string client = ReadText("ПІБ клієнта: ", 2, ClientMax, NameField);
+            string model = ReadText("Модель ноутбука: ", 2, ModelMax, ModelField);
+            string fault = ReadText("Опис несправності: ", 2, FaultMax, FaultField);
             DateTime date = ReadDate("Дата прийому (дд.мм.рррр): ");
             double cost = ReadDouble("Вартість ремонту, грн: ", 0, 100000);
             int status = ReadActiveCategory("Код статусу зі списку: ");
@@ -365,7 +370,7 @@ namespace ServiceCenter
                 return;
             }
 
-            string name = ReadText("Назва статусу: ", CatNameMax);
+            string name = ReadText("Назва статусу: ", 2, CatNameMax, NameField);
 
             for (int i = 0; i < catCount; i++)
             {
@@ -705,9 +710,9 @@ namespace ServiceCenter
             Console.WriteLine("Зміна заявки №" + id + ". Порожній Enter лишає поле без змін.");
 
             // Як і при додаванні, спершу збираємо нові значення в локальні змінні
-            string client = ReadTextKeep("ПІБ клієнта", clients[index], ClientMax);
-            string model = ReadTextKeep("Модель ноутбука", models[index], ModelMax);
-            string fault = ReadTextKeep("Опис несправності", faults[index], FaultMax);
+            string client = ReadTextKeep("ПІБ клієнта", clients[index], 2, ClientMax, NameField);
+            string model = ReadTextKeep("Модель ноутбука", models[index], 2, ModelMax, ModelField);
+            string fault = ReadTextKeep("Опис несправності", faults[index], 2, FaultMax, FaultField);
             DateTime date = ReadDateKeep("Дата прийому", accepted[index]);
             double cost = ReadDoubleKeep("Вартість ремонту, грн", costs[index], 0, 100000);
             int status = ReadCategoryKeep("Статус", statuses[index]);
@@ -726,8 +731,8 @@ namespace ServiceCenter
             PrintLine(TableWidth);
         }
 
-        // Текст: порожній ввід повертає поточне значення
-        static string ReadTextKeep(string label, string current, int maxLength)
+        // Текст: порожній ввід повертає поточне значення, інакше — нормалізація й та сама перевірка, що при додаванні
+        static string ReadTextKeep(string label, string current, int minLength, int maxLength, int kind)
         {
             while (true)
             {
@@ -739,9 +744,10 @@ namespace ServiceCenter
                     return current;
                 }
 
-                if (text.Length > maxLength)
+                string problem = CheckText(text, minLength, maxLength, kind);
+                if (problem.Length > 0)
                 {
-                    Console.WriteLine("Помилка: не довше " + maxLength + " символів.");
+                    Console.WriteLine("Помилка: " + problem);
                     continue;
                 }
 
@@ -1324,24 +1330,136 @@ namespace ServiceCenter
             return result;
         }
 
-        // Читає рядок і нормалізує його: не порожній і не довший за maxLength,
-        // щоб він не розтягнув стовпець таблиці
-        static string ReadText(string prompt, int maxLength)
+        // Скільки літер у рядку. Цифри, пробіли й розділові знаки не рахуються
+        static int CountLetters(string value)
+        {
+            int letters = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (char.IsLetter(value[i]))
+                {
+                    letters++;
+                }
+            }
+            return letters;
+        }
+
+        // Апостроф буває прямий ' і типографський ’ — обидва дозволені
+        static bool IsApostrophe(char c)
+        {
+            return c == '\'' || c == '\u2019';
+        }
+
+        // ПІБ або назва: літери, пробіли, дефіси, апострофи й крапка (для ініціалів «Коваленко О. П.»),
+        // щонайменше дві літери. Апостроф і дефіс дозволені окремо, бо «Пилип'юк» і «Петренко-Коваль» — справжні прізвища.
+        // c — це char, тому порівнюємо з одинарними лапками: c == '-', а не c == "-"
+        static bool LooksLikeName(string value)
+        {
+            if (value.Length < 2)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (!char.IsLetter(c) && c != ' ' && c != '-' && c != '.' && !IsApostrophe(c))
+                {
+                    return false;
+                }
+            }
+
+            return CountLetters(value) >= 2;
+        }
+
+        // Модель ноутбука: літери, цифри, пробіли, дефіс, крапка, апостроф, «+» і «/»; хоч одна літера.
+        // Цифри тут потрібні: «Lenovo IdeaPad 3», «MacBook Air M1»
+        static bool LooksLikeModel(string value)
+        {
+            if (value.Length < 2)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (!char.IsLetterOrDigit(c) && c != ' ' && c != '-' && c != '.' && c != '+' && c != '/' && !IsApostrophe(c))
+                {
+                    return false;
+                }
+            }
+
+            return CountLetters(value) >= 1;
+        }
+
+        // Опис несправності вільний (коми, дужки, цифри), але без службових символів і щонайменше з двома літерами
+        static bool LooksLikeFault(string value)
+        {
+            if (value.Length < 2)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (char.IsControl(value[i]))
+                {
+                    return false;
+                }
+            }
+
+            return CountLetters(value) >= 2;
+        }
+
+        // Перевіряє вже нормалізований текст за змістом. Повертає текст помилки або порожній рядок, якщо все гаразд
+        static string CheckText(string value, int minLength, int maxLength, int kind)
+        {
+            if (value.Length == 0)
+            {
+                return "поле не може бути порожнім.";
+            }
+
+            if (value.Length < minLength)
+            {
+                return "потрібно щонайменше " + minLength + " символи.";
+            }
+
+            if (value.Length > maxLength)
+            {
+                return "не довше " + maxLength + " символів.";
+            }
+
+            if (kind == NameField && !LooksLikeName(value))
+            {
+                return "лише літери, пробіли, дефіси, апострофи й крапки (для ініціалів), щонайменше дві літери.";
+            }
+
+            if (kind == ModelField && !LooksLikeModel(value))
+            {
+                return "літери, цифри, пробіли та знаки - . + / ', хоч одна літера.";
+            }
+
+            if (kind == FaultField && !LooksLikeFault(value))
+            {
+                return "без службових символів, щонайменше дві літери.";
+            }
+
+            return "";
+        }
+
+        // Читає рядок, нормалізує його й перевіряє за змістом, поки не буде правильним
+        static string ReadText(string prompt, int minLength, int maxLength, int kind)
         {
             while (true)
             {
                 Console.Write(prompt);
                 string text = Normalize(Console.ReadLine());
 
-                if (text.Length == 0)
+                string problem = CheckText(text, minLength, maxLength, kind);
+                if (problem.Length > 0)
                 {
-                    Console.WriteLine("Помилка: поле не може бути порожнім.");
-                    continue;
-                }
-
-                if (text.Length > maxLength)
-                {
-                    Console.WriteLine("Помилка: не довше " + maxLength + " символів.");
+                    Console.WriteLine("Помилка: " + problem);
                     continue;
                 }
 
