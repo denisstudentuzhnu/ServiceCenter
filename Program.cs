@@ -346,7 +346,7 @@ namespace ServiceCenter
 
             for (int i = 0; i < catCount; i++)
             {
-                if (catNames[i].ToLower() == name.ToLower())
+                if (string.Equals(catNames[i], name, StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine("Такий статус уже є: «" + catNames[i] + "».");
                     return;
@@ -690,14 +690,13 @@ namespace ServiceCenter
             while (true)
             {
                 Console.Write(label + " [" + current + "]: ");
-                string? text = Console.ReadLine();
+                string text = Normalize(Console.ReadLine());
 
-                if (text == null || text.Trim() == "")
+                if (text.Length == 0)
                 {
                     return current;
                 }
 
-                text = text.Trim();
                 if (text.Length > maxLength)
                 {
                     Console.WriteLine("Помилка: не довше " + maxLength + " символів.");
@@ -1265,22 +1264,39 @@ namespace ServiceCenter
             }
         }
 
-        // Читає рядок: не порожній після Trim() і не довший за maxLength,
+        // Приводить введений текст до ладу: прибирає пробіли по краях і стискає подвійні всередині.
+        // string незмінний, тому Trim і Replace повертають НОВИЙ рядок — результат треба присвоїти.
+        // Для null повертає порожній рядок, щоб далі не було звернень до null
+        static string Normalize(string? input)
+        {
+            if (input == null)
+            {
+                return "";
+            }
+
+            string result = input.Replace('\t', ' ').Trim();
+            while (result.Contains("  "))
+            {
+                result = result.Replace("  ", " ");   // за один прохід «а␣␣␣б» стає «а␣␣б», тому цикл
+            }
+            return result;
+        }
+
+        // Читає рядок і нормалізує його: не порожній і не довший за maxLength,
         // щоб він не розтягнув стовпець таблиці
         static string ReadText(string prompt, int maxLength)
         {
             while (true)
             {
                 Console.Write(prompt);
-                string? text = Console.ReadLine();
+                string text = Normalize(Console.ReadLine());
 
-                if (text == null || text.Trim() == "")
+                if (text.Length == 0)
                 {
                     Console.WriteLine("Помилка: поле не може бути порожнім.");
                     continue;
                 }
 
-                text = text.Trim();
                 if (text.Length > maxLength)
                 {
                     Console.WriteLine("Помилка: не довше " + maxLength + " символів.");
