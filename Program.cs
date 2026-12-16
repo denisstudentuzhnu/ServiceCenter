@@ -21,6 +21,17 @@ namespace ServiceCenter
         static int count = 0;   // скільки комірок зайнято
         static int nextId = 1;  // який номер отримає наступна заявка
 
+        // Довідник статусів — друга сутність. Будується так само, як і головна, тільки менший
+        const int CatCapacity = 20;
+        const int CatNameMax = 16;   // довша назва розтягнула б стовпець таблиці
+
+        static int[] catIds = new int[CatCapacity];          // код позиції
+        static string[] catNames = new string[CatCapacity];  // назва статусу
+        static bool[] catActive = new bool[CatCapacity];     // чи можна обирати для нових заявок
+
+        static int catCount = 0;
+        static int nextCatId = 1;
+
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
@@ -45,6 +56,7 @@ namespace ServiceCenter
                     case "9": RunCostTable(); Pause(); break;
                     case "10": RunWorkloadTable(); Pause(); break;
                     case "11": ShowPassingDemo(); Pause(); break;
+                    case "12": CategoryMenu(); Console.Clear(); break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -68,6 +80,7 @@ namespace ServiceCenter
             Console.WriteLine("9 — таблиця вартості ремонту");
             Console.WriteLine("10 — завантаження майстрів за тиждень");
             Console.WriteLine("11 — дослід: значиме і посилальне");
+            Console.WriteLine("12 — довідник статусів");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -224,6 +237,89 @@ namespace ServiceCenter
             }
 
             Console.WriteLine("Додано тестових заявок: " + added + ".");
+        }
+
+        // ---------- Довідник статусів ----------
+
+        // Підменю довідника: працює, поки користувач не обере «назад»
+        static void CategoryMenu()
+        {
+            bool back = false;
+            while (!back)
+            {
+                Console.WriteLine("Довідник статусів (позицій: " + catCount + " з " + CatCapacity + ")");
+                Console.WriteLine("1 — показати довідник");
+                Console.WriteLine("2 — додати статус");
+                Console.WriteLine("0 — назад");
+                int choice = ReadInt("Ваш вибір: ", 0, 2);
+                Console.WriteLine();
+
+                switch (choice)
+                {
+                    case 1: PrintCategories(); break;
+                    case 2: AddCategory(); break;
+                    case 0: back = true; break;
+                }
+
+                Console.WriteLine();
+            }
+        }
+
+        // Єдине місце, де записуються три масиви довідника, щоб індекси не розсинхронізувалися.
+        // Місце й унікальність назви перевіряє той, хто викликає цей метод
+        static void StoreCategory(string name)
+        {
+            catIds[catCount] = nextCatId;
+            catNames[catCount] = name;
+            catActive[catCount] = true;
+            catCount++;   // збільшуємо лише після того, як усе записано
+            nextCatId++;
+        }
+
+        // Додає статус: назва не порожня, не довша за CatNameMax і унікальна без урахування регістру
+        static void AddCategory()
+        {
+            if (catCount == CatCapacity)
+            {
+                Console.WriteLine("Довідник заповнений.");
+                return;
+            }
+
+            string name = ReadText("Назва статусу: ", CatNameMax);
+
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catNames[i].ToLower() == name.ToLower())
+                {
+                    Console.WriteLine("Такий статус уже є: «" + catNames[i] + "».");
+                    return;
+                }
+            }
+
+            StoreCategory(name);
+            Console.WriteLine("Додано статус «" + name + "», код " + catIds[catCount - 1] + ".");   // catCount уже збільшено
+        }
+
+        // Виводить усі позиції довідника, у тому числі вимкнені
+        static void PrintCategories()
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник порожній.");
+                return;
+            }
+
+            Console.WriteLine("{0,4} {1,-17}{2}", "Код", "Назва", "Стан");
+            PrintLine(32);
+
+            for (int i = 0; i < catCount; i++)
+            {
+                string state = catActive[i] ? "активний" : "вимкнений";
+                Console.WriteLine("{0,4} {1,-17}{2}", catIds[i], catNames[i], state);
+            }
+
+            PrintLine(32);
+            Console.WriteLine("Позицій: " + catCount + ".");
         }
 
         // ---------- Пошук ----------
