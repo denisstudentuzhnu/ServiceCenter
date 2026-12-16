@@ -36,12 +36,13 @@ namespace ServiceCenter
                 {
                     case "1": PrintRequests(); Pause(); break;
                     case "2": AddRequest(); Pause(); break;
-                    case "3": FillSampleData(); Pause(); break;
-                    case "4": ShowStatistics(ids, costs, count); Pause(); break;
-                    case "5": ShowAbout(); Pause(); break;
-                    case "6": RunCostTable(); Pause(); break;
-                    case "7": RunWorkloadTable(); Pause(); break;
-                    case "8": ShowPassingDemo(); Pause(); break;
+                    case "3": SearchMenu(); Pause(); break;
+                    case "6": ShowStatistics(ids, costs, count); Pause(); break;
+                    case "7": FillSampleData(); Pause(); break;
+                    case "8": ShowAbout(); Pause(); break;
+                    case "9": RunCostTable(); Pause(); break;
+                    case "10": RunWorkloadTable(); Pause(); break;
+                    case "11": ShowPassingDemo(); Pause(); break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -56,12 +57,13 @@ namespace ServiceCenter
             Console.WriteLine("Заявок у сховищі: " + count + " з " + capacity);
             Console.WriteLine("1 — показати всі заявки");
             Console.WriteLine("2 — додати заявку");
-            Console.WriteLine("3 — заповнити тестовими даними");
-            Console.WriteLine("4 — статистика вартості ремонтів");
-            Console.WriteLine("5 — довідка про застосунок");
-            Console.WriteLine("6 — таблиця вартості ремонту");
-            Console.WriteLine("7 — завантаження майстрів за тиждень");
-            Console.WriteLine("8 — дослід: значиме і посилальне");
+            Console.WriteLine("3 — знайти заявки");
+            Console.WriteLine("6 — статистика вартості ремонтів");
+            Console.WriteLine("7 — заповнити тестовими даними");
+            Console.WriteLine("8 — довідка про застосунок");
+            Console.WriteLine("9 — таблиця вартості ремонту");
+            Console.WriteLine("10 — завантаження майстрів за тиждень");
+            Console.WriteLine("11 — дослід: значиме і посилальне");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -136,6 +138,22 @@ namespace ServiceCenter
             Console.WriteLine("Додано заявку №" + ids[count - 1] + ".");   // count уже збільшено
         }
 
+        // Шапка таблиці заявок (разом із лінією під нею)
+        static void PrintTableHeader()
+        {
+            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9}{6,7}",
+                "№", "ПІБ клієнта", "Модель", "Несправність", "Дата", "Вартість", "Статус");
+            PrintLine(93);
+        }
+
+        // Один рядок таблиці: заявка з індексом i
+        static void PrintRow(int i)
+        {
+            string date = accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9:F2}{6,7}",
+                ids[i], clients[i], models[i], faults[i], date, costs[i], statuses[i]);
+        }
+
         // Виводить усі заявки таблицею. Перебираємо до count, а не до Length
         static void PrintRequests()
         {
@@ -145,15 +163,11 @@ namespace ServiceCenter
                 return;
             }
 
-            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9}{6,7}",
-                "№", "ПІБ клієнта", "Модель", "Несправність", "Дата", "Вартість", "Статус");
-            PrintLine(93);
+            PrintTableHeader();
 
             for (int i = 0; i < count; i++)
             {
-                string date = accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-                Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9:F2}{6,7}",
-                    ids[i], clients[i], models[i], faults[i], date, costs[i], statuses[i]);
+                PrintRow(i);
             }
 
             PrintLine(93);
@@ -254,6 +268,103 @@ namespace ServiceCenter
             Console.WriteLine("Загальна вартість: {0:F2} грн", sum);
             Console.WriteLine("Середня вартість: {0:F2} грн", average);
             Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (заявка №{1})", max, requestIds[number - 1]);
+        }
+
+        // ---------- Пошук ----------
+
+        // Підменю пошуку: обираємо, за яким полем шукати
+        static void SearchMenu()
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє, шукати ніде.");
+                return;
+            }
+
+            Console.WriteLine("Пошук заявок");
+            Console.WriteLine("1 — за частиною ПІБ клієнта");
+            Console.WriteLine("2 — за діапазоном вартості");
+            int kind = ReadInt("Що шукаємо: ", 1, 2);
+            Console.WriteLine();
+
+            if (kind == 1)
+            {
+                SearchByClient();
+            }
+            else
+            {
+                SearchByCostRange();
+            }
+        }
+
+        // Лінійний пошук за входженням підрядка в ПІБ.
+        // Збігів може бути кілька, тому метод нічого не повертає, а виводить усі й їх кількість.
+        // Поки що пошук чутливий до регістру
+        static void SearchByClient()
+        {
+            string query = ReadText("Частина ПІБ: ", 22);
+            Console.WriteLine();
+
+            int found = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (clients[i].Contains(query))
+                {
+                    if (found == 0)
+                    {
+                        PrintTableHeader();   // шапка лише перед першим збігом
+                    }
+                    PrintRow(i);
+                    found++;
+                }
+            }
+
+            if (found == 0)
+            {
+                Console.WriteLine("За запитом «" + query + "» нічого не знайдено.");
+                return;
+            }
+
+            PrintLine(93);
+            Console.WriteLine("Знайдено записів: " + found + ".");
+        }
+
+        // Пошук за діапазоном вартості: обидві межі входять у діапазон
+        static void SearchByCostRange()
+        {
+            double lower = ReadDouble("Вартість від, грн: ", 0, 100000);
+            double upper = ReadDouble("Вартість до, грн: ", 0, 100000);
+            Console.WriteLine();
+
+            // Без цієї перевірки пошук мовчки нічого б не знайшов
+            if (lower > upper)
+            {
+                Console.WriteLine("Помилка: нижня межа ({0:F2}) більша за верхню ({1:F2}). Пошук не виконано.", lower, upper);
+                return;
+            }
+
+            int found = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (costs[i] >= lower && costs[i] <= upper)
+                {
+                    if (found == 0)
+                    {
+                        PrintTableHeader();
+                    }
+                    PrintRow(i);
+                    found++;
+                }
+            }
+
+            if (found == 0)
+            {
+                Console.WriteLine("Заявок із вартістю від {0:F2} до {1:F2} грн немає.", lower, upper);
+                return;
+            }
+
+            PrintLine(93);
+            Console.WriteLine("Знайдено записів: " + found + ".");
         }
 
         // Пробує змінити int-параметр. Це копія, тому в Main нічого не зміниться
