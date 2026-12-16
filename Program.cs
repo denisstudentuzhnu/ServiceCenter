@@ -39,7 +39,7 @@ namespace ServiceCenter
                     case "3": SearchMenu(); Pause(); break;
                     case "4": EditRequest(); Pause(); break;
                     case "5": DeleteRequest(); Pause(); break;
-                    case "6": ShowStatistics(ids, costs, count); Pause(); break;
+                    case "6": ShowSummary(); Pause(); break;
                     case "7": FillSampleData(); Pause(); break;
                     case "8": ShowAbout(); Pause(); break;
                     case "9": RunCostTable(); Pause(); break;
@@ -62,7 +62,7 @@ namespace ServiceCenter
             Console.WriteLine("3 — знайти заявки");
             Console.WriteLine("4 — змінити заявку");
             Console.WriteLine("5 — видалити заявку");
-            Console.WriteLine("6 — статистика вартості ремонтів");
+            Console.WriteLine("6 — підсумки за заявками");
             Console.WriteLine("7 — заповнити тестовими даними");
             Console.WriteLine("8 — довідка про застосунок");
             Console.WriteLine("9 — таблиця вартості ремонту");
@@ -221,57 +221,6 @@ namespace ServiceCenter
             }
 
             Console.WriteLine("Додано тестових заявок: " + added + ".");
-        }
-
-        // Шукає найбільше значення та його номер у таблиці (нумерація з 1).
-        // Обидва результати віддаються через out. Для порожнього набору: max = 0, number = 0.
-        static void FindMax(double[] values, int count, out double max, out int number)
-        {
-            if (count == 0)
-            {
-                max = 0;
-                number = 0;
-                return;
-            }
-
-            max = values[0];
-            number = 1;
-            for (int i = 1; i < count; i++)
-            {
-                if (values[i] > max)
-                {
-                    max = values[i];
-                    number = i + 1;
-                }
-            }
-        }
-
-        // Рахує суму та середнє. Перевірка count > 0 захищає від ділення на нуль.
-        static void Statistics(double[] values, int count, out double sum, out double average)
-        {
-            sum = TotalCost(values, count);
-
-            average = count > 0 ? sum / count : 0;
-        }
-
-        // Збирає результати двох методів вище й виводить їх.
-        // Номери заявок приходять окремим масивом, щоб показати справжній номер, а не позицію
-        static void ShowStatistics(int[] requestIds, double[] values, int count)
-        {
-            if (count == 0)
-            {
-                Console.WriteLine("Даних для статистики немає.");
-                return;
-            }
-
-            Statistics(values, count, out double sum, out double average);
-            FindMax(values, count, out double max, out int number);
-
-            Console.WriteLine("Статистика вартості ремонтів");
-            Console.WriteLine("Кількість заявок: " + count);
-            Console.WriteLine("Загальна вартість: {0:F2} грн", sum);
-            Console.WriteLine("Середня вартість: {0:F2} грн", average);
-            Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (заявка №{1})", max, requestIds[number - 1]);
         }
 
         // ---------- Пошук ----------
@@ -576,6 +525,78 @@ namespace ServiceCenter
 
             // nextId не зменшуємо: номер видаленої заявки більше ніколи не повториться
             Console.WriteLine("Заявку №" + id + " видалено. Лишилося записів: " + count + ".");
+        }
+
+        // ---------- Підсумки ----------
+
+        // Усі підсумки за ОДИН прохід масиву. Кожна величина віддається через out,
+        // виводом займається викликальний метод.
+        // Номери заявок беруться з масиву requestIds, щоб показати справжній номер, а не позицію.
+        // Для порожнього сховища всі результати нульові, до values[0] метод не звертається
+        static void CalculateSummary(int[] requestIds, double[] values, int count,
+            out int records, out double sum, out double average,
+            out double max, out int maxId, out double min, out int minId)
+        {
+            if (count == 0)
+            {
+                records = 0;
+                sum = 0;
+                average = 0;
+                max = 0;
+                maxId = 0;
+                min = 0;
+                minId = 0;
+                return;
+            }
+
+            // Максимум і мінімум починаємо з першого елемента, а не з нуля
+            records = 1;
+            sum = values[0];
+            max = values[0];
+            maxId = requestIds[0];
+            min = values[0];
+            minId = requestIds[0];
+
+            for (int i = 1; i < count; i++)
+            {
+                records++;
+                sum += values[i];
+
+                if (values[i] > max)
+                {
+                    max = values[i];
+                    maxId = requestIds[i];
+                }
+
+                if (values[i] < min)
+                {
+                    min = values[i];
+                    minId = requestIds[i];
+                }
+            }
+
+            average = sum / records;   // records >= 1, ділення на нуль неможливе
+        }
+
+        // Викликає підрахунок і виводить результати
+        static void ShowSummary()
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Даних для підсумків немає: сховище порожнє.");
+                return;
+            }
+
+            CalculateSummary(ids, costs, count,
+                out int records, out double sum, out double average,
+                out double max, out int maxId, out double min, out int minId);
+
+            Console.WriteLine("Підсумки за заявками");
+            Console.WriteLine("Кількість заявок: " + records);
+            Console.WriteLine("Загальна вартість усіх ремонтів: {0:F2} грн", sum);
+            Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (заявка №{1})", max, maxId);
+            Console.WriteLine("Найдешевший ремонт: {0:F2} грн (заявка №{1})", min, minId);
+            Console.WriteLine("Середня вартість ремонту: {0:F2} грн", average);
         }
 
         // Пробує змінити int-параметр. Це копія, тому в Main нічого не зміниться
