@@ -857,11 +857,16 @@ namespace ServiceCenter
             return grid;
         }
 
-        // Виводить сітку: рядки — статуси, стовпці — місяці
+        // Виводить сітку з підсумками по краях: стовпець «Разом» праворуч,
+        // рядок «Разом» знизу й загальний підсумок у куті
         static void PrintPivot(int[,] grid)
         {
             int rows = grid.GetLength(0);   // не grid.Length: це кількість усіх комірок
             int cols = grid.GetLength(1);
+            int width = 17 + 7 * cols + 9;
+
+            int[] colTotals = new int[cols];   // накопичується через усю таблицю
+            int grandTotal = 0;
 
             Console.WriteLine("Зведена таблиця: кількість заявок за статусом і місяцем прийому");
             Console.Write("{0,-17}", "Статус");
@@ -869,17 +874,45 @@ namespace ServiceCenter
             {
                 Console.Write("{0,7}", monthNames[j]);
             }
-            Console.WriteLine();
-            PrintLine(17 + 7 * cols);
+            Console.WriteLine("{0,9}", "Разом");
+            PrintLine(width);
 
             for (int i = 0; i < rows; i++)
             {
+                int rowTotal = 0;   // оголошено всередині зовнішнього циклу: свій для кожного рядка
                 Console.Write("{0,-17}", catNames[i]);
+
                 for (int j = 0; j < cols; j++)
                 {
+                    rowTotal += grid[i, j];
+                    colTotals[j] += grid[i, j];
                     Console.Write("{0,7}", grid[i, j]);
                 }
-                Console.WriteLine();   // після внутрішнього циклу, а не всередині нього
+
+                Console.WriteLine("{0,9}", rowTotal);   // після внутрішнього циклу, а не всередині нього
+                grandTotal += rowTotal;
+            }
+
+            PrintLine(width);
+            Console.Write("{0,-17}", "Разом");
+            int colSum = 0;
+            for (int j = 0; j < cols; j++)
+            {
+                colSum += colTotals[j];
+                Console.Write("{0,7}", colTotals[j]);
+            }
+            Console.WriteLine("{0,9}", grandTotal);
+
+            // Сума підсумків рядків має дорівнювати сумі підсумків стовпців
+            Console.WriteLine();
+            Console.Write("Перевірка: сума підсумків рядків = " + grandTotal + ", сума підсумків стовпців = " + colSum);
+            if (grandTotal == colSum)
+            {
+                Console.WriteLine(" — збіглися.");
+            }
+            else
+            {
+                Console.WriteLine(" — НЕ ЗБІГЛИСЯ, помилка в обході.");
             }
         }
 
