@@ -34,6 +34,7 @@ namespace ServiceCenter
 
                 switch (choice)
                 {
+                    case "1": PrintRequests(); Pause(); break;
                     case "2": AddRequest(); Pause(); break;
                     case "5": ShowAbout(); Pause(); break;
                     case "6": RunCostTable(); Pause(); break;
@@ -51,6 +52,7 @@ namespace ServiceCenter
         {
             Console.WriteLine("=== Сервісний центр ===");
             Console.WriteLine("Заявок у сховищі: " + count + " з " + capacity);
+            Console.WriteLine("1 — показати всі заявки");
             Console.WriteLine("2 — додати заявку");
             Console.WriteLine("5 — довідка про застосунок");
             Console.WriteLine("6 — таблиця вартості ремонту");
@@ -130,6 +132,43 @@ namespace ServiceCenter
             Console.WriteLine("Додано заявку №" + ids[count - 1] + ".");   // count уже збільшено
         }
 
+        // Виводить усі заявки таблицею. Перебираємо до count, а не до Length
+        static void PrintRequests()
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Заявок поки немає.");
+                return;
+            }
+
+            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9}{6,7}",
+                "№", "ПІБ клієнта", "Модель", "Несправність", "Дата", "Вартість", "Статус");
+            PrintLine(93);
+
+            for (int i = 0; i < count; i++)
+            {
+                string date = accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+                Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9:F2}{6,7}",
+                    ids[i], clients[i], models[i], faults[i], date, costs[i], statuses[i]);
+            }
+
+            PrintLine(93);
+            Console.WriteLine("Записів: " + count + ".");
+            Console.WriteLine("Загальна вартість усіх ремонтів: {0:F2} грн", TotalCost(costs, count));
+        }
+
+        // Підсумкова величина теми: сума вартостей перших count заявок.
+        // Нічого не виводить; для порожнього сховища повертає 0
+        static double TotalCost(double[] values, int count)
+        {
+            double sum = 0;
+            for (int i = 0; i < count; i++)
+            {
+                sum += values[i];
+            }
+            return sum;
+        }
+
         // Шукає найбільше значення та його номер у таблиці (нумерація з 1).
         // Обидва результати віддаються через out. Для порожнього набору: max = 0, number = 0.
         static void FindMax(double[] values, int count, out double max, out int number)
@@ -156,11 +195,7 @@ namespace ServiceCenter
         // Рахує суму та середнє. Перевірка count > 0 захищає від ділення на нуль.
         static void Statistics(double[] values, int count, out double sum, out double average)
         {
-            sum = 0;
-            for (int i = 0; i < count; i++)
-            {
-                sum += values[i];
-            }
+            sum = TotalCost(values, count);
 
             average = count > 0 ? sum / count : 0;
         }
