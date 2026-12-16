@@ -38,6 +38,7 @@ namespace ServiceCenter
                     case "2": AddRequest(); Pause(); break;
                     case "3": SearchMenu(); Pause(); break;
                     case "4": EditRequest(); Pause(); break;
+                    case "5": DeleteRequest(); Pause(); break;
                     case "6": ShowStatistics(ids, costs, count); Pause(); break;
                     case "7": FillSampleData(); Pause(); break;
                     case "8": ShowAbout(); Pause(); break;
@@ -60,6 +61,7 @@ namespace ServiceCenter
             Console.WriteLine("2 — додати заявку");
             Console.WriteLine("3 — знайти заявки");
             Console.WriteLine("4 — змінити заявку");
+            Console.WriteLine("5 — видалити заявку");
             Console.WriteLine("6 — статистика вартості ремонтів");
             Console.WriteLine("7 — заповнити тестовими даними");
             Console.WriteLine("8 — довідка про застосунок");
@@ -527,6 +529,53 @@ namespace ServiceCenter
 
                 return value;
             }
+        }
+
+        // ---------- Видалення зі зсувом ----------
+
+        // Видаляє заявку за номером. Перевірки йдуть одна за одною, і кожна виходить з методу одразу:
+        // порожнє сховище, неіснуючий номер, відмова від підтвердження
+        static void DeleteRequest()
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє, видаляти нічого.");
+                return;
+            }
+
+            int id = ReadInt("Номер заявки: ", 1, int.MaxValue);
+            int index = FindIndexById(ids, count, id);
+            if (index == -1)
+            {
+                Console.WriteLine("Заявки №" + id + " немає.");
+                return;
+            }
+
+            Console.Write("Видалити заявку №" + id + " (" + clients[index] + ")? (так/ні): ");
+            string? answer = Console.ReadLine();
+            if (answer == null || answer.Trim().ToLower() != "так")
+            {
+                Console.WriteLine("Скасовано.");
+                return;
+            }
+
+            // Усе, що стоїть після видаленого, зсуваємо на одну позицію вліво.
+            // Цикл іде до count - 1, бо на останньому витку береться i + 1.
+            // Зсуваємо ВСІ сім паралельних масивів в одному циклі
+            for (int i = index; i < count - 1; i++)
+            {
+                ids[i] = ids[i + 1];
+                clients[i] = clients[i + 1];
+                models[i] = models[i + 1];
+                faults[i] = faults[i + 1];
+                accepted[i] = accepted[i + 1];
+                costs[i] = costs[i + 1];
+                statuses[i] = statuses[i + 1];
+            }
+            count--;   // остання комірка тепер поза count і буде перезаписана наступним додаванням
+
+            // nextId не зменшуємо: номер видаленої заявки більше ніколи не повториться
+            Console.WriteLine("Заявку №" + id + " видалено. Лишилося записів: " + count + ".");
         }
 
         // Пробує змінити int-параметр. Це копія, тому в Main нічого не зміниться
