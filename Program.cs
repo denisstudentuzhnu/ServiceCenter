@@ -118,11 +118,13 @@ namespace ServiceCenter
             Console.WriteLine("  4. Опис несправності — string");
             Console.WriteLine("  5. Дата прийому      — DateTime");
             Console.WriteLine("  6. Вартість ремонту  — double");
-            Console.WriteLine("  7. Статус заявки     — int (код: 1 — прийнято, 2 — у роботі, 3 — готово, 4 — видано)");
+            Console.WriteLine("  7. Статус заявки     — int (код позиції з довідника статусів)");
             Console.WriteLine("Підсумкова величина: загальна вартість усіх ремонтів.");
+            Console.WriteLine("Друга сутність: довідник статусів (код, назва, чи активний). Позиція не видаляється, а вимикається.");
             Console.WriteLine("Дії над заявками (CRUD): додати, показати, знайти, змінити, видалити.");
             Console.WriteLine("Пошук: за частиною ПІБ клієнта та за діапазоном вартості.");
             Console.WriteLine("Підсумки: кількість, загальна, найбільша, найменша й середня вартість.");
+            Console.WriteLine("Зведена таблиця: статуси × місяці, режими «кількість» і «сума вартості», підсумки по краях.");
         }
 
         // Єдине місце, де записуються всі сім масивів, щоб індекси не розсинхронізувалися.
@@ -836,39 +838,84 @@ namespace ServiceCenter
         // Назви місяців для шапки: індекс 0 — січень
         static string[] monthNames = { "Січ", "Лют", "Бер", "Кві", "Тра", "Чер", "Лип", "Сер", "Вер", "Жов", "Лис", "Гру" };
 
-        // Будує сітку «позиція довідника × місяць»: у комірці кількість заявок.
-        // Нічого не виводить, тільки рахує й повертає сітку
-        static int[,] BuildGrid()
+        // Будує сітку «позиція довідника × місяць». Один метод для обох режимів:
+        // mode 1 — у комірці кількість заявок, mode 2 — сума вартості.
+        // year — рік прийому, 0 означає «усі роки». Нічого не виводить, тільки рахує й повертає сітку.
+        // Сітка double, бо суми вартості дробові; кількості в ній теж лежать як цілі числа
+        static double[,] BuildGrid(int mode, int year)
         {
-            int[,] grid = new int[catCount, 12];   // новий масив уже заповнений нулями
+            double[,] grid = new double[catCount, 12];   // новий масив уже заповнений нулями
 
             for (int k = 0; k < count; k++)
             {
+                if (year != 0 && accepted[k].Year != year)
+                {
+                    continue;   // заявка іншого року в цю таблицю не потрапляє
+                }
+
                 int row = CategoryIndex(statuses[k]);   // позиція статусу в довіднику
                 int col = accepted[k].Month - 1;        // місяць 1..12 → індекс 0..11
 
                 // Код неіснуючого статусу дав би row = -1 і обвалив би програму
                 if (row >= 0)
                 {
-                    grid[row, col]++;
+                    if (mode == 1)
+                    {
+                        grid[row, col] += 1;
+                    }
+                    else
+                    {
+                        grid[row, col] += costs[k];
+                    }
                 }
             }
 
             return grid;
         }
 
+        // Контрольна величина за самими записами, повз довідник і сітку:
+        // кількість або сума вартості заявок за рік (0 — усі роки).
+        // Якщо вона не збігається із загальним підсумком таблиці, якісь заявки не потрапили в сітку
+        static double RecordsTotal(int mode, int year)
+        {
+            double total = 0;
+
+            for (int k = 0; k < count; k++)
+            {
+                if (year != 0 && accepted[k].Year != year)
+                {
+                    continue;
+                }
+
+                if (mode == 1)
+                {
+                    total += 1;
+                }
+                else
+                {
+                    total += costs[k];
+                }
+            }
+
+            return total;
+        }
+
         // Виводить сітку з підсумками по краях: стовпець «Разом» праворуч,
-        // рядок «Разом» знизу й загальний підсумок у куті
-        static void PrintPivot(int[,] grid)
+        // рядок «Разом» знизу й загальний підсумок у куті, а під нею дві перевірки.
+        // У комірках числа округлені до цілих (для сум — до цілих гривень), у перевірках — точні
+        static void PrintPivot(double[,] grid, int mode, int year)
         {
             int rows = grid.GetLength(0);   // не grid.Length: це кількість усіх комірок
             int cols = grid.GetLength(1);
             int width = 17 + 7 * cols + 9;
 
-            int[] colTotals = new int[cols];   // накопичується через усю таблицю
-            int grandTotal = 0;
+            double[] colTotals = new double[cols];   // накопичується через усю таблицю
+            double grandTotal = 0;
 
-            Console.WriteLine("Зведена таблиця: кількість заявок за статусом і місяцем прийому");
+            string what = mode == 1 ? "кількість заявок" : "сума вартості, грн (комірки округлено до цілих)";
+            string period = year == 0 ? "усі роки" : year + " рік";
+            Console.WriteLine("Зведена таблиця «статус × місяць прийому»: " + what + ", " + period);
+
             Console.Write("{0,-17}", "Статус");
             for (int j = 0; j < cols; j++)
             {
@@ -879,34 +926,40 @@ namespace ServiceCenter
 
             for (int i = 0; i < rows; i++)
             {
-                int rowTotal = 0;   // оголошено всередині зовнішнього циклу: свій для кожного рядка
+                double rowTotal = 0;   // оголошено всередині зовнішнього циклу: свій для кожного рядка
                 Console.Write("{0,-17}", catNames[i]);
 
                 for (int j = 0; j < cols; j++)
                 {
                     rowTotal += grid[i, j];
                     colTotals[j] += grid[i, j];
-                    Console.Write("{0,7}", grid[i, j]);
+                    Console.Write("{0,7:F0}", Math.Round(grid[i, j], MidpointRounding.AwayFromZero));
                 }
 
-                Console.WriteLine("{0,9}", rowTotal);   // після внутрішнього циклу, а не всередині нього
+                Console.WriteLine("{0,9:F0}", Math.Round(rowTotal, MidpointRounding.AwayFromZero));   // після внутрішнього циклу
                 grandTotal += rowTotal;
             }
 
             PrintLine(width);
             Console.Write("{0,-17}", "Разом");
-            int colSum = 0;
+            double colSum = 0;
             for (int j = 0; j < cols; j++)
             {
                 colSum += colTotals[j];
-                Console.Write("{0,7}", colTotals[j]);
+                Console.Write("{0,7:F0}", Math.Round(colTotals[j], MidpointRounding.AwayFromZero));
             }
-            Console.WriteLine("{0,9}", grandTotal);
+            Console.WriteLine("{0,9:F0}", Math.Round(grandTotal, MidpointRounding.AwayFromZero));
 
-            // Сума підсумків рядків має дорівнювати сумі підсумків стовпців
+            // Перевірка 1: сума підсумків рядків має дорівнювати сумі підсумків стовпців.
+            // Перевірка 2: підсумок таблиці має дорівнювати величині, порахованій прямо за записами.
+            // Дробові суми порівнюємо з допуском, а не через ==
+            string fmt = mode == 1 ? "F0" : "F2";
+            double expected = RecordsTotal(mode, year);
+
             Console.WriteLine();
-            Console.Write("Перевірка: сума підсумків рядків = " + grandTotal + ", сума підсумків стовпців = " + colSum);
-            if (grandTotal == colSum)
+            Console.Write("Перевірка 1: сума підсумків рядків = " + grandTotal.ToString(fmt)
+                + ", сума підсумків стовпців = " + colSum.ToString(fmt));
+            if (Math.Abs(grandTotal - colSum) < 0.005)
             {
                 Console.WriteLine(" — збіглися.");
             }
@@ -914,9 +967,20 @@ namespace ServiceCenter
             {
                 Console.WriteLine(" — НЕ ЗБІГЛИСЯ, помилка в обході.");
             }
+
+            Console.Write("Перевірка 2: підсумок таблиці = " + grandTotal.ToString(fmt)
+                + ", за записами = " + expected.ToString(fmt));
+            if (Math.Abs(grandTotal - expected) < 0.005)
+            {
+                Console.WriteLine(" — збіглися.");
+            }
+            else
+            {
+                Console.WriteLine(" — не збіглися: є заявки з невідомим статусом.");
+            }
         }
 
-        // Пункт меню 6: перевіряє, чи є з чого будувати, і показує таблицю
+        // Пункт меню 6: перевіряє, чи є з чого будувати, питає режим і рік та показує таблицю
         static void ShowPivot()
         {
             if (catCount == 0)
@@ -931,8 +995,23 @@ namespace ServiceCenter
                 return;
             }
 
-            int[,] grid = BuildGrid();
-            PrintPivot(grid);
+            Console.WriteLine("Що показувати в комірках");
+            Console.WriteLine("1 — кількість заявок");
+            Console.WriteLine("2 — сума вартості, грн");
+            int mode = ReadInt("Ваш вибір: ", 1, 2);
+            int year = ReadInt("Рік прийому (0 — усі роки): ", 0, 2100);
+            Console.WriteLine();
+
+            // Місяць без року змішав би різні роки в одному стовпці,
+            // тому за потреби таблицю будуємо лише для одного року
+            if (RecordsTotal(1, year) == 0)
+            {
+                Console.WriteLine("За " + year + " рік заявок немає.");
+                return;
+            }
+
+            double[,] grid = BuildGrid(mode, year);
+            PrintPivot(grid, mode, year);
         }
 
         // ---------- Підсумки ----------
