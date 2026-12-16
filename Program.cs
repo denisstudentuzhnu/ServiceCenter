@@ -36,6 +36,7 @@ namespace ServiceCenter
                 {
                     case "1": PrintRequests(); Pause(); break;
                     case "2": AddRequest(); Pause(); break;
+                    case "3": FillSampleData(); Pause(); break;
                     case "5": ShowAbout(); Pause(); break;
                     case "6": RunCostTable(); Pause(); break;
                     case "7": RunWorkloadTable(); Pause(); break;
@@ -54,6 +55,7 @@ namespace ServiceCenter
             Console.WriteLine("Заявок у сховищі: " + count + " з " + capacity);
             Console.WriteLine("1 — показати всі заявки");
             Console.WriteLine("2 — додати заявку");
+            Console.WriteLine("3 — заповнити тестовими даними");
             Console.WriteLine("5 — довідка про застосунок");
             Console.WriteLine("6 — таблиця вартості ремонту");
             Console.WriteLine("7 — завантаження майстрів за тиждень");
@@ -167,6 +169,38 @@ namespace ServiceCenter
                 sum += values[i];
             }
             return sum;
+        }
+
+        // Заповнює сховище готовими заявками без запитань.
+        // Записує через StoreRequest, тож масиви лишаються узгодженими
+        static void FillSampleData()
+        {
+            string[] sampleClients = { "Коваленко О. П.", "Мельник І. А.", "Шевчук А. І.", "Бондар М. С.", "Ткаченко В. І.", "Кравчук О. М." };
+            string[] sampleModels = { "Lenovo IdeaPad 3", "ASUS VivoBook 15", "HP Pavilion 14", "Acer Aspire 5", "Dell Inspiron 15", "MacBook Air M1" };
+            string[] sampleFaults = { "Не вмикається", "Заміна матриці", "Перегрів, шум кулера", "Не заряджається", "Заміна SSD", "Залито рідиною" };
+            DateTime[] sampleDates =
+            {
+                new DateTime(2026, 11, 3), new DateTime(2026, 11, 10), new DateTime(2026, 11, 18),
+                new DateTime(2026, 11, 25), new DateTime(2026, 12, 2), new DateTime(2026, 12, 9)
+            };
+            double[] sampleCosts = { 850, 3200, 650, 1400, 2750.5, 4800 };
+            int[] sampleStatuses = { 4, 4, 3, 2, 2, 1 };
+
+            int added = 0;
+            for (int i = 0; i < sampleClients.Length; i++)
+            {
+                if (count == Capacity)
+                {
+                    Console.WriteLine("Сховище заповнене, решту не додано.");
+                    break;
+                }
+
+                StoreRequest(sampleClients[i], sampleModels[i], sampleFaults[i],
+                    sampleDates[i], sampleCosts[i], sampleStatuses[i]);
+                added++;
+            }
+
+            Console.WriteLine("Додано тестових заявок: " + added + ".");
         }
 
         // Шукає найбільше значення та його номер у таблиці (нумерація з 1).
