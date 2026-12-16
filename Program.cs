@@ -37,6 +37,7 @@ namespace ServiceCenter
                     case "1": PrintRequests(); Pause(); break;
                     case "2": AddRequest(); Pause(); break;
                     case "3": SearchMenu(); Pause(); break;
+                    case "4": EditRequest(); Pause(); break;
                     case "6": ShowStatistics(ids, costs, count); Pause(); break;
                     case "7": FillSampleData(); Pause(); break;
                     case "8": ShowAbout(); Pause(); break;
@@ -58,6 +59,7 @@ namespace ServiceCenter
             Console.WriteLine("1 — показати всі заявки");
             Console.WriteLine("2 — додати заявку");
             Console.WriteLine("3 — знайти заявки");
+            Console.WriteLine("4 — змінити заявку");
             Console.WriteLine("6 — статистика вартості ремонтів");
             Console.WriteLine("7 — заповнити тестовими даними");
             Console.WriteLine("8 — довідка про застосунок");
@@ -367,6 +369,166 @@ namespace ServiceCenter
             Console.WriteLine("Знайдено записів: " + found + ".");
         }
 
+        // Лінійний пошук за номером заявки. Повертає індекс або -1, якщо такої заявки немає.
+        // Повертаємо саме індекс: за ним можна дістати будь-яке поле з будь-якого масиву
+        static int FindIndexById(int[] requestIds, int count, int id)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (requestIds[i] == id)
+                {
+                    return i;   // знайшли — виходимо одразу
+                }
+            }
+            return -1;   // дійшли до кінця, нічого немає
+        }
+
+        // ---------- Зміна запису ----------
+
+        // Змінює заявку за номером. У підказці в квадратних дужках стоїть поточне значення,
+        // порожній Enter лишає поле як було. Номер заявки не редагується.
+        static void EditRequest()
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє, змінювати нічого.");
+                return;
+            }
+
+            int id = ReadInt("Номер заявки: ", 1, int.MaxValue);
+            int index = FindIndexById(ids, count, id);
+            if (index == -1)
+            {
+                Console.WriteLine("Заявки №" + id + " немає.");
+                return;
+            }
+
+            Console.WriteLine("Зміна заявки №" + id + ". Порожній Enter лишає поле без змін.");
+
+            // Як і при додаванні, спершу збираємо нові значення в локальні змінні
+            string client = ReadTextKeep("ПІБ клієнта", clients[index], 22);
+            string model = ReadTextKeep("Модель ноутбука", models[index], 16);
+            string fault = ReadTextKeep("Опис несправності", faults[index], 20);
+            DateTime date = ReadDateKeep("Дата прийому", accepted[index]);
+            double cost = ReadDoubleKeep("Вартість ремонту, грн", costs[index], 0, 100000);
+            int status = ReadIntKeep("Код статусу (1—4)", statuses[index], 1, 4);
+
+            clients[index] = client;
+            models[index] = model;
+            faults[index] = fault;
+            accepted[index] = date;
+            costs[index] = cost;
+            statuses[index] = status;
+
+            Console.WriteLine();
+            Console.WriteLine("Заявку №" + id + " змінено:");
+            PrintTableHeader();
+            PrintRow(index);
+            PrintLine(93);
+        }
+
+        // Текст: порожній ввід повертає поточне значення
+        static string ReadTextKeep(string label, string current, int maxLength)
+        {
+            while (true)
+            {
+                Console.Write(label + " [" + current + "]: ");
+                string? text = Console.ReadLine();
+
+                if (text == null || text.Trim() == "")
+                {
+                    return current;
+                }
+
+                text = text.Trim();
+                if (text.Length > maxLength)
+                {
+                    Console.WriteLine("Помилка: не довше " + maxLength + " символів.");
+                    continue;
+                }
+
+                return text;
+            }
+        }
+
+        // Дата: порожній ввід повертає поточну дату
+        static DateTime ReadDateKeep(string label, DateTime current)
+        {
+            while (true)
+            {
+                Console.Write(label + " [" + current.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "]: ");
+                string? text = Console.ReadLine();
+
+                if (text == null || text.Trim() == "")
+                {
+                    return current;
+                }
+
+                if (IsValidDate(text.Trim(), out DateTime date))
+                {
+                    return date;
+                }
+            }
+        }
+
+        // Дійсне число: порожній ввід повертає поточне значення
+        static double ReadDoubleKeep(string label, double current, double min, double max)
+        {
+            while (true)
+            {
+                Console.Write(label + " [" + current.ToString("F2") + "]: ");
+                string? text = Console.ReadLine();
+
+                if (text == null || text.Trim() == "")
+                {
+                    return current;
+                }
+
+                if (!TryParseDouble(text, out double value))
+                {
+                    Console.WriteLine("Помилка: введіть число.");
+                    continue;
+                }
+
+                if (!(value >= min && value <= max))
+                {
+                    Console.WriteLine("Помилка: значення має бути від " + min + " до " + max + ".");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
+        // Ціле число: порожній ввід повертає поточне значення
+        static int ReadIntKeep(string label, int current, int min, int max)
+        {
+            while (true)
+            {
+                Console.Write(label + " [" + current + "]: ");
+                string? text = Console.ReadLine();
+
+                if (text == null || text.Trim() == "")
+                {
+                    return current;
+                }
+
+                if (!int.TryParse(text, out int value))
+                {
+                    Console.WriteLine("Помилка: введіть ціле число.");
+                    continue;
+                }
+
+                if (value < min || value > max)
+                {
+                    Console.WriteLine("Помилка: значення має бути від " + min + " до " + max + ".");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
         // Пробує змінити int-параметр. Це копія, тому в Main нічого не зміниться
         static void IncreaseInt(int price)
         {
@@ -572,6 +734,32 @@ namespace ServiceCenter
             }
         }
 
+        // Перевіряє текст як дату дд.мм.рррр: формат, не з майбутнього, не раніше 2000 року.
+        // При помилці сама виводить повідомлення й повертає false. Спільна для додавання і зміни
+        static bool IsValidDate(string? text, out DateTime date)
+        {
+            if (!DateTime.TryParseExact(text, "dd.MM.yyyy", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out date))
+            {
+                Console.WriteLine("Помилка: введіть дату у форматі дд.мм.рррр.");
+                return false;
+            }
+
+            if (date > DateTime.Today)
+            {
+                Console.WriteLine("Помилка: дата не може бути в майбутньому.");
+                return false;
+            }
+
+            if (date.Year < 2000)
+            {
+                Console.WriteLine("Помилка: дата надто давня.");
+                return false;
+            }
+
+            return true;
+        }
+
         // Читає дату у форматі дд.мм.рррр. Дата не може бути в майбутньому
         static DateTime ReadDate(string prompt)
         {
@@ -580,26 +768,10 @@ namespace ServiceCenter
                 Console.Write(prompt);
                 string? text = Console.ReadLine();
 
-                if (!DateTime.TryParseExact(text, "dd.MM.yyyy", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out DateTime date))
+                if (IsValidDate(text, out DateTime date))
                 {
-                    Console.WriteLine("Помилка: введіть дату у форматі дд.мм.рррр.");
-                    continue;
+                    return date;
                 }
-
-                if (date > DateTime.Today)
-                {
-                    Console.WriteLine("Помилка: дата не може бути в майбутньому.");
-                    continue;
-                }
-
-                if (date.Year < 2000)
-                {
-                    Console.WriteLine("Помилка: дата надто давня.");
-                    continue;
-                }
-
-                return date;
             }
         }
     }
