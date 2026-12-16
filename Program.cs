@@ -6,22 +6,24 @@ namespace ServiceCenter
 {
     internal class Program
     {
+        // Місткість сховища: скільки комірок виділено. Це число не змінюється
+        const int Capacity = 100;
+
+        // Паралельні масиви: одна заявка лежить під одним індексом у всіх сімох
+        static int[] ids = new int[Capacity];              // номер заявки
+        static string[] clients = new string[Capacity];    // ПІБ клієнта
+        static string[] models = new string[Capacity];     // модель ноутбука
+        static string[] faults = new string[Capacity];     // опис несправності
+        static DateTime[] accepted = new DateTime[Capacity]; // дата прийому
+        static double[] costs = new double[Capacity];      // вартість ремонту
+        static int[] statuses = new int[Capacity];         // код статусу (1-4)
+
+        static int count = 0;   // скільки комірок зайнято
+        static int nextId = 1;  // який номер отримає наступна заявка
+
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-
-            // Сховище заявок на ремонт ноутбуків на паралельних масивах
-            const int Capacity = 100;
-            int[] ids = new int[Capacity];
-            string[] clients = new string[Capacity];
-            string[] devices = new string[Capacity];
-            string[] issues = new string[Capacity];
-            DateTime[] accepted = new DateTime[Capacity];
-            double[] costs = new double[Capacity];
-            int[] statusIds = new int[Capacity];
-
-            int count = 0;
-            int nextId = 1;
             bool running = true;
 
             while (running)
@@ -32,29 +34,11 @@ namespace ServiceCenter
 
                 switch (choice)
                 {
-                    case "1":
-                        ShowAllRequests(ids, clients, devices, issues, accepted, costs, statusIds, count);
-                        Pause();
-                        break;
-                    case "2":
-                        AddRequest(ids, clients, devices, issues, accepted, costs, statusIds, ref count, ref nextId);
-                        Pause();
-                        break;
-                    case "3":
-                        SeedTestData(ids, clients, devices, issues, accepted, costs, statusIds, ref count, ref nextId);
-                        Pause();
-                        break;
-                    case "4": ShowAbout(); Pause(); break;
-                    case "5": RunCostTable(); Pause(); break;
-                    case "6": RunWorkloadTable(); Pause(); break;
-                    case "7": ShowStatistics(costs, count); Pause(); break;
-                    case "8":
-                        RemoveRequestAt(
-                            ids, clients, devices, issues, accepted, costs, statusIds,
-                            ref count,
-                            ReadInt("Номер рядка для видалення: ", 1, Capacity) - 1);
-                        Pause();
-                        break;
+                    case "2": AddRequest(); Pause(); break;
+                    case "5": ShowAbout(); Pause(); break;
+                    case "6": RunCostTable(); Pause(); break;
+                    case "7": RunWorkloadTable(); Pause(); break;
+                    case "8": ShowPassingDemo(); Pause(); break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -63,250 +47,17 @@ namespace ServiceCenter
             Console.WriteLine("До побачення.");
         }
 
-        // Виводить головне меню застосунку
         static void ShowMenu(int count, int capacity)
         {
             Console.WriteLine("=== Сервісний центр ===");
             Console.WriteLine("Заявок у сховищі: " + count + " з " + capacity);
-            Console.WriteLine("1 — показати всі заявки");
             Console.WriteLine("2 — додати заявку");
-            Console.WriteLine("3 — заповнити тестовими даними");
-            Console.WriteLine("4 — довідка про застосунок");
-            Console.WriteLine("5 — таблиця вартості ремонту");
-            Console.WriteLine("6 — завантаження майстрів за тиждень");
-            Console.WriteLine("7 — статистика вартості ремонтів");
-            Console.WriteLine("8 — видалити заявку за позицією");
+            Console.WriteLine("5 — довідка про застосунок");
+            Console.WriteLine("6 — таблиця вартості ремонту");
+            Console.WriteLine("7 — завантаження майстрів за тиждень");
+            Console.WriteLine("8 — дослід: значиме і посилальне");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
-        }
-
-        // Додає нову заявку: спершу збирає й перевіряє всі поля, потім записує у паралельні масиви
-        static void AddRequest(
-            int[] ids,
-            string[] clients,
-            string[] devices,
-            string[] issues,
-            DateTime[] accepted,
-            double[] costs,
-            int[] statusIds,
-            ref int count,
-            ref int nextId)
-        {
-            if (count == ids.Length)
-            {
-                Console.WriteLine("Сховище заповнене, видаліть щось зайве.");
-                return;
-            }
-
-            string client = ReadText("ПІБ клієнта: ");
-            string device = ReadText("Модель ноутбука: ");
-            string issue = ReadText("Опис несправності: ");
-            DateTime date = ReadDate("Дата прийому (дд.мм.рррр): ");
-            double cost = ReadDouble("Вартість ремонту, грн: ", 0, 1000000);
-            int status = ReadInt("Код статусу (1 — нова, 2 — в роботі, 3 — готова, 4 — видана): ", 1, 4);
-
-            ids[count] = nextId;
-            clients[count] = client;
-            devices[count] = device;
-            issues[count] = issue;
-            accepted[count] = date;
-            costs[count] = cost;
-            statusIds[count] = status;
-
-            count++;
-            nextId++;
-
-            Console.WriteLine($"Додано заявку №{ids[count - 1]}.");
-        }
-
-        // Повертає текстову назву статусу за числовим кодом
-        static string GetStatusName(int statusId)
-        {
-            switch (statusId)
-            {
-                case 1: return "Нова";
-                case 2: return "В роботі";
-                case 3: return "Готова";
-                case 4: return "Видана";
-                default: return "Невідомо";
-            }
-        }
-
-        // Рівень Б: рахує підсумкову величину теми (загальну вартість усіх ремонтів), нічого не виводить
-        static double CalculateTotalRevenue(double[] costs, int count)
-        {
-            if (count <= 0)
-            {
-                return 0;
-            }
-
-            double total = 0;
-            for (int i = 0; i < count; i++)
-            {
-                total += costs[i];
-            }
-            return total;
-        }
-
-        // Виводить усі наявні заявки таблицею з вирівнюванням стовпців та підсумковою величиною під нею
-        static void ShowAllRequests(
-            int[] ids,
-            string[] clients,
-            string[] devices,
-            string[] issues,
-            DateTime[] accepted,
-            double[] costs,
-            int[] statusIds,
-            int count)
-        {
-            if (count == 0)
-            {
-                Console.WriteLine("Записів поки немає.");
-                return;
-            }
-
-            const int tableWidth = 102;
-            Console.WriteLine("Журнал заявок на ремонт ноутбуків");
-            Console.WriteLine(
-                "{0,4}  {1,-19}{2,-18}{3,-22}{4,11}{5,15}{6,11}",
-                "№", "Клієнт", "Ноутбук", "Несправність", "Дата", "Вартість, грн", "Статус");
-            PrintLine(tableWidth);
-
-            for (int i = 0; i < count; i++)
-            {
-                Console.WriteLine(
-                    "{0,4}  {1,-19}{2,-18}{3,-22}{4,11:dd.MM.yyyy}{5,15:F2}{6,11}",
-                    ids[i],
-                    clients[i],
-                    devices[i],
-                    issues[i],
-                    accepted[i],
-                    costs[i],
-                    GetStatusName(statusIds[i]));
-            }
-
-            PrintLine(tableWidth);
-            double totalRevenue = CalculateTotalRevenue(costs, count);
-            Console.WriteLine("Записів: " + count + ".");
-            Console.WriteLine("Загальна вартість усіх ремонтів: {0:F2} грн", totalRevenue);
-        }
-
-        // Заповнює сховище 6 готовими тестовими заявками без ручного введення
-        static void SeedTestData(
-            int[] ids,
-            string[] clients,
-            string[] devices,
-            string[] issues,
-            DateTime[] accepted,
-            double[] costs,
-            int[] statusIds,
-            ref int count,
-            ref int nextId)
-        {
-            string[] sampleClients =
-            {
-                "Коваленко О. І.",
-                "Мельник Т. В.",
-                "Бондаренко С. М.",
-                "Шевченко А. П.",
-                "Ткаченко М. О.",
-                "Кравчук В. Д."
-            };
-            string[] sampleDevices =
-            {
-                "Lenovo IdeaPad 5",
-                "ASUS VivoBook 15",
-                "HP Pavilion 15",
-                "Acer Aspire 7",
-                "Dell Inspiron 15",
-                "Apple MacBook Air"
-            };
-            string[] sampleIssues =
-            {
-                "Заміна термопасти",
-                "Ремонт живлення",
-                "Заміна матриці екрана",
-                "Чистка після залиття",
-                "Встановлення SSD",
-                "Заміна акумулятора"
-            };
-            DateTime[] sampleDates =
-            {
-                new DateTime(2026, 12, 1),
-                new DateTime(2026, 12, 3),
-                new DateTime(2026, 12, 5),
-                new DateTime(2026, 12, 7),
-                new DateTime(2026, 12, 8),
-                new DateTime(2026, 12, 10)
-            };
-            double[] sampleCosts = { 850.0, 1450.0, 3600.0, 2200.0, 1100.0, 4200.0 };
-            int[] sampleStatuses = { 4, 3, 2, 2, 3, 1 };
-
-            int added = 0;
-            for (int i = 0; i < sampleClients.Length; i++)
-            {
-                if (count == ids.Length)
-                {
-                    Console.WriteLine("Сховище заповнене, частину тестових записів не додано.");
-                    break;
-                }
-
-                ids[count] = nextId;
-                clients[count] = sampleClients[i];
-                devices[count] = sampleDevices[i];
-                issues[count] = sampleIssues[i];
-                accepted[count] = sampleDates[i];
-                costs[count] = sampleCosts[i];
-                statusIds[count] = sampleStatuses[i];
-
-                count++;
-                nextId++;
-                added++;
-            }
-
-            Console.WriteLine("Додано тестових заявок: " + added + ". Усього в сховищі: " + count + ".");
-        }
-
-        // Видаляє заявку за індексом, синхронно зсуваючи всі паралельні масиви вліво
-        static void RemoveRequestAt(
-            int[] ids,
-            string[] clients,
-            string[] devices,
-            string[] issues,
-            DateTime[] accepted,
-            double[] costs,
-            int[] statusIds,
-            ref int count,
-            int index)
-        {
-            if (index < 0 || index >= count)
-            {
-                Console.WriteLine("Запису з таким номером рядка немає.");
-                return;
-            }
-
-            int removedId = ids[index];
-            for (int i = index; i < count - 1; i++)
-            {
-                ids[i] = ids[i + 1];
-                clients[i] = clients[i + 1];
-                devices[i] = devices[i + 1];
-                issues[i] = issues[i + 1];
-                accepted[i] = accepted[i + 1];
-                costs[i] = costs[i + 1];
-                statusIds[i] = statusIds[i + 1];
-            }
-
-            count--;
-            ids[count] = 0;
-            clients[count] = string.Empty;
-            devices[count] = string.Empty;
-            issues[count] = string.Empty;
-            accepted[count] = DateTime.MinValue;
-            costs[count] = 0;
-            statusIds[count] = 0;
-
-            Console.WriteLine($"Заявку №{removedId} видалено. Залишилось записів: {count}.");
         }
 
         static void ShowWrongChoice()
@@ -337,10 +88,50 @@ namespace ServiceCenter
             Console.WriteLine("  4. Опис несправності — string");
             Console.WriteLine("  5. Дата прийому      — DateTime");
             Console.WriteLine("  6. Вартість ремонту  — double");
-            Console.WriteLine("  7. Код статусу       — int (1..4)");
+            Console.WriteLine("  7. Статус заявки     — string");
             Console.WriteLine("Підсумкова величина: загальна вартість усіх ремонтів.");
         }
 
+        // Єдине місце, де записуються всі сім масивів, щоб індекси не розсинхронізувалися.
+        // Місце у сховищі перевіряє той, хто викликає цей метод.
+        static void StoreRequest(string client, string model, string fault, DateTime date, double cost, int status)
+        {
+            ids[count] = nextId;
+            clients[count] = client;
+            models[count] = model;
+            faults[count] = fault;
+            accepted[count] = date;
+            costs[count] = cost;
+            statuses[count] = status;
+            count++;   // збільшуємо лише після того, як усе записано
+            nextId++;
+        }
+
+        // Додає заявку з клавіатури: номер призначає програма, а не користувач
+        static void AddRequest()
+        {
+            // Перевірка на заповненість стоїть ДО запитань і запису
+            if (count == Capacity)
+            {
+                Console.WriteLine("Сховище заповнене, видаліть щось зайве.");
+                return;
+            }
+
+            // Спершу збираємо всі поля в локальні змінні,
+            // щоб при обриві введення не лишився напівзаповнений запис
+            string client = ReadText("ПІБ клієнта: ", 22);
+            string model = ReadText("Модель ноутбука: ", 16);
+            string fault = ReadText("Опис несправності: ", 20);
+            DateTime date = ReadDate("Дата прийому (дд.мм.рррр): ");
+            double cost = ReadDouble("Вартість ремонту, грн: ", 0, 100000);
+            int status = ReadInt("Код статусу (1 — прийнято, 2 — у роботі, 3 — готово, 4 — видано): ", 1, 4);
+
+            StoreRequest(client, model, fault, date, cost, status);
+            Console.WriteLine("Додано заявку №" + ids[count - 1] + ".");   // count уже збільшено
+        }
+
+        // Шукає найбільше значення та його номер у таблиці (нумерація з 1).
+        // Обидва результати віддаються через out. Для порожнього набору: max = 0, number = 0.
         static void FindMax(double[] values, int count, out double max, out int number)
         {
             if (count == 0)
@@ -362,6 +153,7 @@ namespace ServiceCenter
             }
         }
 
+        // Рахує суму та середнє. Перевірка count > 0 захищає від ділення на нуль.
         static void Statistics(double[] values, int count, out double sum, out double average)
         {
             sum = 0;
@@ -373,6 +165,7 @@ namespace ServiceCenter
             average = count > 0 ? sum / count : 0;
         }
 
+        // Збирає результати двох методів вище й виводить їх
         static void ShowStatistics(double[] values, int count)
         {
             if (count == 0)
@@ -388,7 +181,37 @@ namespace ServiceCenter
             Console.WriteLine("Кількість заявок: " + count);
             Console.WriteLine("Загальна вартість: {0:F2} грн", sum);
             Console.WriteLine("Середня вартість: {0:F2} грн", average);
-            Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (позиція {1})", max, number);
+            Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (номер {1})", max, number);
+        }
+
+        // Пробує змінити int-параметр. Це копія, тому в Main нічого не зміниться
+        static void IncreaseInt(int price)
+        {
+            price = price + 100;
+        }
+
+        // Змінює елемент масиву. Масив посилальний, тому зміна буде видна ззовні
+        static void IncreaseFirstElement(double[] costs)
+        {
+            costs[0] = costs[0] + 100;
+        }
+
+        // Дослід: виводить значення до і після виклику обох методів
+        static void ShowPassingDemo()
+        {
+            int diagnostics = 150;
+            double[] repairCosts = { 1200, 850, 2300 };
+
+            Console.WriteLine("1) Значиме (int) передається копією");
+            Console.WriteLine("До виклику:    diagnostics = " + diagnostics);
+            IncreaseInt(diagnostics);
+            Console.WriteLine("Після виклику: diagnostics = " + diagnostics);
+
+            Console.WriteLine();
+            Console.WriteLine("2) Масив передається посиланням");
+            Console.WriteLine("До виклику:    repairCosts[0] = " + repairCosts[0]);
+            IncreaseFirstElement(repairCosts);
+            Console.WriteLine("Після виклику: repairCosts[0] = " + repairCosts[0]);
         }
 
         static double CalculateWorkCost(double hours, double rate)
@@ -485,41 +308,6 @@ namespace ServiceCenter
             Console.WriteLine("{0,8}", grandTotal);
         }
 
-        // Читає непорожній текстовий рядок
-        static string ReadText(string prompt)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string? input = Console.ReadLine();
-                if (!string.IsNullOrWhiteSpace(input))
-                {
-                    return input.Trim();
-                }
-                Console.WriteLine("Помилка: поле не може бути порожнім.");
-            }
-        }
-
-        // Читає дату у форматі дд.мм.рррр
-        static DateTime ReadDate(string prompt)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string? input = Console.ReadLine();
-                if (DateTime.TryParseExact(
-                    input?.Trim(),
-                    "dd.MM.yyyy",
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.None,
-                    out DateTime date))
-                {
-                    return date;
-                }
-                Console.WriteLine("Помилка: введіть дату у форматі дд.мм.рррр (наприклад, 10.12.2026).");
-            }
-        }
-
         static bool TryParseDouble(string? text, out double value)
         {
             if (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
@@ -572,6 +360,63 @@ namespace ServiceCenter
                 }
 
                 return value;
+            }
+        }
+
+        // Читає рядок: не порожній після Trim() і не довший за maxLength,
+        // щоб він не розтягнув стовпець таблиці
+        static string ReadText(string prompt, int maxLength)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string? text = Console.ReadLine();
+
+                if (text == null || text.Trim() == "")
+                {
+                    Console.WriteLine("Помилка: поле не може бути порожнім.");
+                    continue;
+                }
+
+                text = text.Trim();
+                if (text.Length > maxLength)
+                {
+                    Console.WriteLine("Помилка: не довше " + maxLength + " символів.");
+                    continue;
+                }
+
+                return text;
+            }
+        }
+
+        // Читає дату у форматі дд.мм.рррр. Дата не може бути в майбутньому
+        static DateTime ReadDate(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string? text = Console.ReadLine();
+
+                if (!DateTime.TryParseExact(text, "dd.MM.yyyy", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out DateTime date))
+                {
+                    Console.WriteLine("Помилка: введіть дату у форматі дд.мм.рррр.");
+                    continue;
+                }
+
+                if (date > DateTime.Today)
+                {
+                    Console.WriteLine("Помилка: дата не може бути в майбутньому.");
+                    continue;
+                }
+
+                if (date.Year < 2000)
+                {
+                    Console.WriteLine("Помилка: дата надто давня.");
+                    continue;
+                }
+
+                return date;
             }
         }
     }
