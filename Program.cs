@@ -53,13 +53,14 @@ namespace ServiceCenter
                     case "3": SearchMenu(); Pause(); break;
                     case "4": EditRequest(); Pause(); break;
                     case "5": DeleteRequest(); Pause(); break;
-                    case "6": ShowSummary(); Pause(); break;
+                    case "6": ShowPivot(); Pause(); break;
                     case "7": FillSampleData(); Pause(); break;
                     case "8": ShowAbout(); Pause(); break;
                     case "9": RunCostTable(); Pause(); break;
                     case "10": RunWorkloadTable(); Pause(); break;
                     case "11": ShowPassingDemo(); Pause(); break;
                     case "12": CategoryMenu(); Console.Clear(); break;
+                    case "13": ShowSummary(); Pause(); break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -77,13 +78,14 @@ namespace ServiceCenter
             Console.WriteLine("3 — знайти заявки");
             Console.WriteLine("4 — змінити заявку");
             Console.WriteLine("5 — видалити заявку");
-            Console.WriteLine("6 — підсумки за заявками");
+            Console.WriteLine("6 — зведена таблиця");
             Console.WriteLine("7 — заповнити тестовими даними");
             Console.WriteLine("8 — довідка про застосунок");
             Console.WriteLine("9 — таблиця вартості ремонту");
             Console.WriteLine("10 — завантаження майстрів за тиждень");
             Console.WriteLine("11 — дослід: значиме і посилальне");
             Console.WriteLine("12 — довідник статусів");
+            Console.WriteLine("13 — підсумки за заявками");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -231,16 +233,35 @@ namespace ServiceCenter
                 Console.WriteLine("Заповнено довідник статусів: " + catCount + ".");
             }
 
-            string[] sampleClients = { "Коваленко О. П.", "Мельник І. А.", "Шевчук А. І.", "Бондар М. С.", "Ткаченко В. І.", "Кравчук О. М." };
-            string[] sampleModels = { "Lenovo IdeaPad 3", "ASUS VivoBook 15", "HP Pavilion 14", "Acer Aspire 5", "Dell Inspiron 15", "MacBook Air M1" };
-            string[] sampleFaults = { "Не вмикається", "Заміна матриці", "Перегрів, шум кулера", "Не заряджається", "Заміна SSD", "Залито рідиною" };
+            // Перші шість — як у попередніх роботах, решта розкидана по місяцях, щоб таблиця мала що показувати
+            string[] sampleClients =
+            {
+                "Коваленко О. П.", "Мельник І. А.", "Шевчук А. І.", "Бондар М. С.", "Ткаченко В. І.", "Кравчук О. М.",
+                "Гриценко Л. В.", "Петренко Н. Д.", "Лисенко Р. О.", "Мороз С. К.", "Поліщук Д. А.", "Руденко І. В.",
+                "Іваненко П. П."
+            };
+            string[] sampleModels =
+            {
+                "Lenovo IdeaPad 3", "ASUS VivoBook 15", "HP Pavilion 14", "Acer Aspire 5", "Dell Inspiron 15", "MacBook Air M1",
+                "Lenovo ThinkPad", "Acer Nitro 5", "HP ProBook 450", "ASUS TUF F15", "Dell Latitude 14", "MacBook Pro 13",
+                "Samsung Book3"
+            };
+            string[] sampleFaults =
+            {
+                "Не вмикається", "Заміна матриці", "Перегрів, шум кулера", "Не заряджається", "Заміна SSD", "Залито рідиною",
+                "Заміна батареї", "Чистка від пилу", "Не працює Wi-Fi", "Розбито екран", "Заміна клавіатури", "Заміна роз'єму",
+                "Не вмикається"
+            };
             DateTime[] sampleDates =
             {
                 new DateTime(2026, 11, 3), new DateTime(2026, 11, 10), new DateTime(2026, 11, 18),
-                new DateTime(2026, 11, 25), new DateTime(2026, 12, 2), new DateTime(2026, 12, 9)
+                new DateTime(2026, 11, 25), new DateTime(2026, 12, 2), new DateTime(2026, 12, 9),
+                new DateTime(2026, 1, 14), new DateTime(2026, 2, 20), new DateTime(2026, 3, 11),
+                new DateTime(2026, 5, 6), new DateTime(2026, 9, 15), new DateTime(2026, 12, 12),
+                new DateTime(2025, 12, 5)
             };
-            double[] sampleCosts = { 850, 3200, 650, 1400, 2750.5, 4800 };
-            int[] sampleStatuses = { 4, 4, 3, 2, 2, 1 };
+            double[] sampleCosts = { 850, 3200, 650, 1400, 2750.5, 4800, 1900, 500, 700, 3600, 1250, 2100, 1500 };
+            int[] sampleStatuses = { 4, 4, 3, 2, 2, 1, 4, 4, 4, 6, 4, 5, 4 };
 
             int added = 0;
             int skipped = 0;
@@ -808,6 +829,77 @@ namespace ServiceCenter
 
             // nextId не зменшуємо: номер видаленої заявки більше ніколи не повториться
             Console.WriteLine("Заявку №" + id + " видалено. Лишилося записів: " + count + ".");
+        }
+
+        // ---------- Зведена таблиця ----------
+
+        // Назви місяців для шапки: індекс 0 — січень
+        static string[] monthNames = { "Січ", "Лют", "Бер", "Кві", "Тра", "Чер", "Лип", "Сер", "Вер", "Жов", "Лис", "Гру" };
+
+        // Будує сітку «позиція довідника × місяць»: у комірці кількість заявок.
+        // Нічого не виводить, тільки рахує й повертає сітку
+        static int[,] BuildGrid()
+        {
+            int[,] grid = new int[catCount, 12];   // новий масив уже заповнений нулями
+
+            for (int k = 0; k < count; k++)
+            {
+                int row = CategoryIndex(statuses[k]);   // позиція статусу в довіднику
+                int col = accepted[k].Month - 1;        // місяць 1..12 → індекс 0..11
+
+                // Код неіснуючого статусу дав би row = -1 і обвалив би програму
+                if (row >= 0)
+                {
+                    grid[row, col]++;
+                }
+            }
+
+            return grid;
+        }
+
+        // Виводить сітку: рядки — статуси, стовпці — місяці
+        static void PrintPivot(int[,] grid)
+        {
+            int rows = grid.GetLength(0);   // не grid.Length: це кількість усіх комірок
+            int cols = grid.GetLength(1);
+
+            Console.WriteLine("Зведена таблиця: кількість заявок за статусом і місяцем прийому");
+            Console.Write("{0,-17}", "Статус");
+            for (int j = 0; j < cols; j++)
+            {
+                Console.Write("{0,7}", monthNames[j]);
+            }
+            Console.WriteLine();
+            PrintLine(17 + 7 * cols);
+
+            for (int i = 0; i < rows; i++)
+            {
+                Console.Write("{0,-17}", catNames[i]);
+                for (int j = 0; j < cols; j++)
+                {
+                    Console.Write("{0,7}", grid[i, j]);
+                }
+                Console.WriteLine();   // після внутрішнього циклу, а не всередині нього
+            }
+        }
+
+        // Пункт меню 6: перевіряє, чи є з чого будувати, і показує таблицю
+        static void ShowPivot()
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник порожній, зведену таблицю будувати нема з чого.");
+                return;
+            }
+
+            if (count == 0)
+            {
+                Console.WriteLine("Заявок поки немає, зведена таблиця порожня.");
+                return;
+            }
+
+            int[,] grid = BuildGrid();
+            PrintPivot(grid);
         }
 
         // ---------- Підсумки ----------
