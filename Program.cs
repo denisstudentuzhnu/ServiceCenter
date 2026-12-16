@@ -37,6 +37,7 @@ namespace ServiceCenter
                     case "1": PrintRequests(); Pause(); break;
                     case "2": AddRequest(); Pause(); break;
                     case "3": FillSampleData(); Pause(); break;
+                    case "4": ShowStatistics(ids, costs, count); Pause(); break;
                     case "5": ShowAbout(); Pause(); break;
                     case "6": RunCostTable(); Pause(); break;
                     case "7": RunWorkloadTable(); Pause(); break;
@@ -56,6 +57,7 @@ namespace ServiceCenter
             Console.WriteLine("1 — показати всі заявки");
             Console.WriteLine("2 — додати заявку");
             Console.WriteLine("3 — заповнити тестовими даними");
+            Console.WriteLine("4 — статистика вартості ремонтів");
             Console.WriteLine("5 — довідка про застосунок");
             Console.WriteLine("6 — таблиця вартості ремонту");
             Console.WriteLine("7 — завантаження майстрів за тиждень");
@@ -92,7 +94,7 @@ namespace ServiceCenter
             Console.WriteLine("  4. Опис несправності — string");
             Console.WriteLine("  5. Дата прийому      — DateTime");
             Console.WriteLine("  6. Вартість ремонту  — double");
-            Console.WriteLine("  7. Статус заявки     — string");
+            Console.WriteLine("  7. Статус заявки     — int (код: 1 — прийнято, 2 — у роботі, 3 — готово, 4 — видано)");
             Console.WriteLine("Підсумкова величина: загальна вартість усіх ремонтів.");
         }
 
@@ -234,8 +236,9 @@ namespace ServiceCenter
             average = count > 0 ? sum / count : 0;
         }
 
-        // Збирає результати двох методів вище й виводить їх
-        static void ShowStatistics(double[] values, int count)
+        // Збирає результати двох методів вище й виводить їх.
+        // Номери заявок приходять окремим масивом, щоб показати справжній номер, а не позицію
+        static void ShowStatistics(int[] requestIds, double[] values, int count)
         {
             if (count == 0)
             {
@@ -250,7 +253,7 @@ namespace ServiceCenter
             Console.WriteLine("Кількість заявок: " + count);
             Console.WriteLine("Загальна вартість: {0:F2} грн", sum);
             Console.WriteLine("Середня вартість: {0:F2} грн", average);
-            Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (номер {1})", max, number);
+            Console.WriteLine("Найдорожчий ремонт: {0:F2} грн (заявка №{1})", max, requestIds[number - 1]);
         }
 
         // Пробує змінити int-параметр. Це копія, тому в Main нічого не зміниться
