@@ -250,14 +250,16 @@ namespace ServiceCenter
                 Console.WriteLine("Довідник статусів (позицій: " + catCount + " з " + CatCapacity + ")");
                 Console.WriteLine("1 — показати довідник");
                 Console.WriteLine("2 — додати статус");
+                Console.WriteLine("3 — вимкнути статус");
                 Console.WriteLine("0 — назад");
-                int choice = ReadInt("Ваш вибір: ", 0, 2);
+                int choice = ReadInt("Ваш вибір: ", 0, 3);
                 Console.WriteLine();
 
                 switch (choice)
                 {
                     case 1: PrintCategories(); break;
                     case 2: AddCategory(); break;
+                    case 3: DisableCategory(); break;
                     case 0: back = true; break;
                 }
 
@@ -320,6 +322,48 @@ namespace ServiceCenter
 
             PrintLine(32);
             Console.WriteLine("Позицій: " + catCount + ".");
+        }
+
+        // Лінійний пошук позиції довідника за кодом. Повертає індекс або -1, якщо такого коду немає
+        static int CategoryIndex(int id)
+        {
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catIds[i] == id)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        // Вимикає позицію, а не видаляє її: старі заявки посилаються на цей код
+        // і мають лишитися з назвою, а нові заявки цей статус уже не отримають
+        static void DisableCategory()
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник порожній, вимикати нічого.");
+                return;
+            }
+
+            PrintCategories();
+            int id = ReadInt("Код статусу, який вимкнути: ", 1, int.MaxValue);
+            int index = CategoryIndex(id);
+            if (index == -1)
+            {
+                Console.WriteLine("Статусу з кодом " + id + " немає.");
+                return;
+            }
+
+            if (!catActive[index])
+            {
+                Console.WriteLine("Статус «" + catNames[index] + "» уже вимкнений.");
+                return;
+            }
+
+            catActive[index] = false;
+            Console.WriteLine("Статус «" + catNames[index] + "» вимкнено. Старі заявки його зберігають, нові його не отримають.");
         }
 
         // ---------- Пошук ----------
