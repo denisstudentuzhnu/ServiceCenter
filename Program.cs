@@ -9,6 +9,9 @@ namespace ServiceCenter
         // Місткість сховища: скільки комірок виділено. Це число не змінюється
         const int Capacity = 100;
 
+        // Ширина таблиці заявок у символах (сума ширин стовпців у PrintTableHeader)
+        const int TableWidth = 103;
+
         // Паралельні масиви: одна заявка лежить під одним індексом у всіх сімох
         static int[] ids = new int[Capacity];              // номер заявки
         static string[] clients = new string[Capacity];    // ПІБ клієнта
@@ -145,6 +148,13 @@ namespace ServiceCenter
                 return;
             }
 
+            // Без активних статусів заявку нікуди віднести
+            if (CountActiveCategories() == 0)
+            {
+                Console.WriteLine("У довіднику немає активних статусів. Спершу додайте статус (пункт 12).");
+                return;
+            }
+
             // Спершу збираємо всі поля в локальні змінні,
             // щоб при обриві введення не лишився напівзаповнений запис
             string client = ReadText("ПІБ клієнта: ", 22);
@@ -152,7 +162,7 @@ namespace ServiceCenter
             string fault = ReadText("Опис несправності: ", 20);
             DateTime date = ReadDate("Дата прийому (дд.мм.рррр): ");
             double cost = ReadDouble("Вартість ремонту, грн: ", 0, 100000);
-            int status = ReadInt("Код статусу (1 — прийнято, 2 — у роботі, 3 — готово, 4 — видано): ", 1, 4);
+            int status = ReadActiveCategory("Код статусу зі списку: ");
 
             StoreRequest(client, model, fault, date, cost, status);
             Console.WriteLine("Додано заявку №" + ids[count - 1] + ".");   // count уже збільшено
@@ -161,17 +171,17 @@ namespace ServiceCenter
         // Шапка таблиці заявок (разом із лінією під нею)
         static void PrintTableHeader()
         {
-            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9}{6,7}",
+            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9} {6}",
                 "№", "ПІБ клієнта", "Модель", "Несправність", "Дата", "Вартість", "Статус");
-            PrintLine(93);
+            PrintLine(TableWidth);
         }
 
         // Один рядок таблиці: заявка з індексом i
         static void PrintRow(int i)
         {
             string date = accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9:F2}{6,7}",
-                ids[i], clients[i], models[i], faults[i], date, costs[i], statuses[i]);
+            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9:F2} {6}",
+                ids[i], clients[i], models[i], faults[i], date, costs[i], CategoryName(statuses[i]));
         }
 
         // Виводить усі заявки таблицею. Перебираємо до count, а не до Length
@@ -190,7 +200,7 @@ namespace ServiceCenter
                 PrintRow(i);
             }
 
-            PrintLine(93);
+            PrintLine(TableWidth);
             Console.WriteLine("Записів: " + count + ".");
             Console.WriteLine("Загальна вартість усіх ремонтів: {0:F2} грн", TotalCost(costs, count));
         }
@@ -207,10 +217,20 @@ namespace ServiceCenter
             return sum;
         }
 
-        // Заповнює сховище готовими заявками без запитань.
-        // Записує через StoreRequest, тож масиви лишаються узгодженими
+        // Заповнює довідник (якщо він порожній) і сховище готовими даними без запитань.
+        // Записує через StoreCategory і StoreRequest, тож масиви лишаються узгодженими
         static void FillSampleData()
         {
+            if (catCount == 0)
+            {
+                string[] sampleCategories = { "Прийнято", "У роботі", "Готово", "Видано", "Чекає запчастин", "Скасовано" };
+                for (int i = 0; i < sampleCategories.Length; i++)
+                {
+                    StoreCategory(sampleCategories[i]);
+                }
+                Console.WriteLine("Заповнено довідник статусів: " + catCount + ".");
+            }
+
             string[] sampleClients = { "Коваленко О. П.", "Мельник І. А.", "Шевчук А. І.", "Бондар М. С.", "Ткаченко В. І.", "Кравчук О. М." };
             string[] sampleModels = { "Lenovo IdeaPad 3", "ASUS VivoBook 15", "HP Pavilion 14", "Acer Aspire 5", "Dell Inspiron 15", "MacBook Air M1" };
             string[] sampleFaults = { "Не вмикається", "Заміна матриці", "Перегрів, шум кулера", "Не заряджається", "Заміна SSD", "Залито рідиною" };
@@ -223,6 +243,7 @@ namespace ServiceCenter
             int[] sampleStatuses = { 4, 4, 3, 2, 2, 1 };
 
             int added = 0;
+            int skipped = 0;
             for (int i = 0; i < sampleClients.Length; i++)
             {
                 if (count == Capacity)
@@ -231,12 +252,23 @@ namespace ServiceCenter
                     break;
                 }
 
+                // Код статусу має існувати в довіднику, інакше заявка лишилася б без назви
+                if (CategoryIndex(sampleStatuses[i]) == -1)
+                {
+                    skipped++;
+                    continue;
+                }
+
                 StoreRequest(sampleClients[i], sampleModels[i], sampleFaults[i],
                     sampleDates[i], sampleCosts[i], sampleStatuses[i]);
                 added++;
             }
 
             Console.WriteLine("Додано тестових заявок: " + added + ".");
+            if (skipped > 0)
+            {
+                Console.WriteLine("Пропущено заявок з невідомим статусом: " + skipped + ".");
+            }
         }
 
         // ---------- Довідник статусів ----------
@@ -366,6 +398,114 @@ namespace ServiceCenter
             Console.WriteLine("Статус «" + catNames[index] + "» вимкнено. Старі заявки його зберігають, нові його не отримають.");
         }
 
+        // Назва статусу за кодом. Для коду, якого немає в довіднику, повертає «(невідома)» замість падіння
+        static string CategoryName(int id)
+        {
+            int index = CategoryIndex(id);
+            if (index == -1)
+            {
+                return "(невідома)";
+            }
+            return catNames[index];
+        }
+
+        // Скільки в довіднику позицій, які ще можна обирати для нових заявок
+        static int CountActiveCategories()
+        {
+            int active = 0;
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catActive[i])
+                {
+                    active++;
+                }
+            }
+            return active;
+        }
+
+        // Показує перелік лише активних позицій
+        static void PrintActiveCategories()
+        {
+            Console.WriteLine("Доступні статуси:");
+            if (CountActiveCategories() == 0)
+            {
+                Console.WriteLine("  (активних немає)");
+                return;
+            }
+
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catActive[i])
+                {
+                    Console.WriteLine("  " + catIds[i] + " — " + catNames[i]);
+                }
+            }
+        }
+
+        // Перевіряє введений код: така позиція існує й не вимкнена.
+        // При помилці сама виводить повідомлення й повертає false
+        static bool IsSelectableCategory(int id)
+        {
+            int index = CategoryIndex(id);
+            if (index == -1)
+            {
+                Console.WriteLine("Помилка: статусу з кодом " + id + " немає в довіднику.");
+                return false;
+            }
+
+            if (!catActive[index])
+            {
+                Console.WriteLine("Помилка: статус «" + catNames[index] + "» вимкнений.");
+                return false;
+            }
+
+            return true;
+        }
+
+        // Показує активні статуси й питає код, поки він не буде правильним
+        static int ReadActiveCategory(string prompt)
+        {
+            PrintActiveCategories();
+
+            while (true)
+            {
+                int id = ReadInt(prompt, 1, int.MaxValue);
+                if (IsSelectableCategory(id))
+                {
+                    return id;
+                }
+            }
+        }
+
+        // Те саме для зміни запису: порожній Enter лишає поточний статус,
+        // навіть якщо його вже вимкнено, бо запис не зобов'язаний його змінювати
+        static int ReadCategoryKeep(string label, int current)
+        {
+            PrintActiveCategories();
+
+            while (true)
+            {
+                Console.Write(label + " [" + CategoryName(current) + "]: ");
+                string? text = Console.ReadLine();
+
+                if (text == null || text.Trim() == "")
+                {
+                    return current;
+                }
+
+                if (!int.TryParse(text, out int id))
+                {
+                    Console.WriteLine("Помилка: введіть ціле число.");
+                    continue;
+                }
+
+                if (IsSelectableCategory(id))
+                {
+                    return id;
+                }
+            }
+        }
+
         // ---------- Пошук ----------
 
         // Підменю пошуку: обираємо, за яким полем шукати
@@ -421,7 +561,7 @@ namespace ServiceCenter
                 return;
             }
 
-            PrintLine(93);
+            PrintLine(TableWidth);
             Console.WriteLine("Знайдено записів: " + found + ".");
         }
 
@@ -459,7 +599,7 @@ namespace ServiceCenter
                 return;
             }
 
-            PrintLine(93);
+            PrintLine(TableWidth);
             Console.WriteLine("Знайдено записів: " + found + ".");
         }
 
@@ -505,7 +645,7 @@ namespace ServiceCenter
             string fault = ReadTextKeep("Опис несправності", faults[index], 20);
             DateTime date = ReadDateKeep("Дата прийому", accepted[index]);
             double cost = ReadDoubleKeep("Вартість ремонту, грн", costs[index], 0, 100000);
-            int status = ReadIntKeep("Код статусу (1—4)", statuses[index], 1, 4);
+            int status = ReadCategoryKeep("Статус", statuses[index]);
 
             clients[index] = client;
             models[index] = model;
@@ -518,7 +658,7 @@ namespace ServiceCenter
             Console.WriteLine("Заявку №" + id + " змінено:");
             PrintTableHeader();
             PrintRow(index);
-            PrintLine(93);
+            PrintLine(TableWidth);
         }
 
         // Текст: порожній ввід повертає поточне значення
