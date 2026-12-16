@@ -556,18 +556,37 @@ namespace ServiceCenter
             }
         }
 
-        // Лінійний пошук за входженням підрядка в ПІБ.
-        // Збігів може бути кілька, тому метод нічого не повертає, а виводить усі й їх кількість.
-        // Поки що пошук чутливий до регістру
+        // Показує підказку й читає рядок; для null (кінець введення) повертає порожній рядок
+        static string ReadLineSafe(string prompt)
+        {
+            Console.Write(prompt);
+            string? text = Console.ReadLine();
+            if (text == null)
+            {
+                return "";
+            }
+            return text;
+        }
+
+        // Лінійний пошук за входженням підрядка в ПІБ без урахування регістру й зайвих пробілів.
+        // Запит нормалізується так само, як і збережені значення, інакше « Коваль » нічого б не знайшов.
+        // Збігів може бути кілька, тому метод нічого не повертає, а виводить усі й їх кількість
         static void SearchByClient()
         {
-            string query = ReadText("Частина ПІБ: ", 22);
+            string query = Normalize(ReadLineSafe("Частина ПІБ: "));
             Console.WriteLine();
+
+            if (query.Length == 0)
+            {
+                Console.WriteLine("Нічого шукати: запит порожній.");
+                return;
+            }
 
             int found = 0;
             for (int i = 0; i < count; i++)
             {
-                if (clients[i].Contains(query))
+                // IndexOf повертає позицію підрядка або -1; OrdinalIgnoreCase не створює копій рядків
+                if (clients[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     if (found == 0)
                     {
