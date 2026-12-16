@@ -12,6 +12,15 @@ namespace ServiceCenter
         // Ширина таблиці заявок у символах (сума ширин стовпців у PrintTableHeader)
         const int TableWidth = 103;
 
+        // Скільки символів поле МОЖНА ввести (ліміт введення) і скільки з них показує таблиця (ширина стовпця).
+        // Довше за стовпець — обрізається в Fit із «…», у сховищі значення лишається повним
+        const int ClientMax = 40;
+        const int ModelMax = 30;
+        const int FaultMax = 60;
+        const int ClientWidth = 22;
+        const int ModelWidth = 16;
+        const int FaultWidth = 20;
+
         // Паралельні масиви: одна заявка лежить під одним індексом у всіх сімох
         static int[] ids = new int[Capacity];              // номер заявки
         static string[] clients = new string[Capacity];    // ПІБ клієнта
@@ -102,6 +111,18 @@ namespace ServiceCenter
             Console.Clear();
         }
 
+        // Підганяє значення під рівно width символів: коротке доповнює пробілами, довге обрізає
+        // й ставить «…» (один символ). Ширина в форматі {0,-20} — лише мінімум, сама вона довге не обріже.
+        // Перевірка Length <= width обов'язкова: Substring із більшою довжиною кидає виняток
+        static string Fit(string value, int width)
+        {
+            if (value.Length <= width)
+            {
+                return value.PadRight(width);
+            }
+            return value.Substring(0, width - 1) + "…";   // width - 1 лишає місце для «…»
+        }
+
         static void PrintLine(int width)
         {
             Console.WriteLine(new string('-', width));
@@ -161,9 +182,9 @@ namespace ServiceCenter
 
             // Спершу збираємо всі поля в локальні змінні,
             // щоб при обриві введення не лишився напівзаповнений запис
-            string client = ReadText("ПІБ клієнта: ", 22);
-            string model = ReadText("Модель ноутбука: ", 16);
-            string fault = ReadText("Опис несправності: ", 20);
+            string client = ReadText("ПІБ клієнта: ", ClientMax);
+            string model = ReadText("Модель ноутбука: ", ModelMax);
+            string fault = ReadText("Опис несправності: ", FaultMax);
             DateTime date = ReadDate("Дата прийому (дд.мм.рррр): ");
             double cost = ReadDouble("Вартість ремонту, грн: ", 0, 100000);
             int status = ReadActiveCategory("Код статусу зі списку: ");
@@ -175,8 +196,9 @@ namespace ServiceCenter
         // Шапка таблиці заявок (разом із лінією під нею)
         static void PrintTableHeader()
         {
-            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9} {6}",
-                "№", "ПІБ клієнта", "Модель", "Несправність", "Дата", "Вартість", "Статус");
+            Console.WriteLine("{0,4} {1} {2} {3} {4,-11}{5,9} {6}",
+                "№", Fit("ПІБ клієнта", ClientWidth), Fit("Модель", ModelWidth), Fit("Несправність", FaultWidth),
+                "Дата", "Вартість", "Статус");
             PrintLine(TableWidth);
         }
 
@@ -184,8 +206,9 @@ namespace ServiceCenter
         static void PrintRow(int i)
         {
             string date = accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-            Console.WriteLine("{0,4} {1,-23}{2,-17}{3,-21}{4,-11}{5,9:F2} {6}",
-                ids[i], clients[i], models[i], faults[i], date, costs[i], CategoryName(statuses[i]));
+            Console.WriteLine("{0,4} {1} {2} {3} {4,-11}{5,9:F2} {6}",
+                ids[i], Fit(clients[i], ClientWidth), Fit(models[i], ModelWidth), Fit(faults[i], FaultWidth),
+                date, costs[i], CategoryName(statuses[i]));
         }
 
         // Виводить усі заявки таблицею. Перебираємо до count, а не до Length
@@ -682,9 +705,9 @@ namespace ServiceCenter
             Console.WriteLine("Зміна заявки №" + id + ". Порожній Enter лишає поле без змін.");
 
             // Як і при додаванні, спершу збираємо нові значення в локальні змінні
-            string client = ReadTextKeep("ПІБ клієнта", clients[index], 22);
-            string model = ReadTextKeep("Модель ноутбука", models[index], 16);
-            string fault = ReadTextKeep("Опис несправності", faults[index], 20);
+            string client = ReadTextKeep("ПІБ клієнта", clients[index], ClientMax);
+            string model = ReadTextKeep("Модель ноутбука", models[index], ModelMax);
+            string fault = ReadTextKeep("Опис несправності", faults[index], FaultMax);
             DateTime date = ReadDateKeep("Дата прийому", accepted[index]);
             double cost = ReadDoubleKeep("Вартість ремонту, грн", costs[index], 0, 100000);
             int status = ReadCategoryKeep("Статус", statuses[index]);
