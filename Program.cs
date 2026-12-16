@@ -198,22 +198,35 @@ namespace ServiceCenter
             Console.WriteLine("Додано заявку №" + ids[count - 1] + ".");   // count уже збільшено
         }
 
+        // Текст шапки таблиці заявок
+        static string HeaderText()
+        {
+            return string.Format("{0,4} {1} {2} {3} {4,-11}{5,9} {6}",
+                "№", Fit("ПІБ клієнта", ClientWidth), Fit("Модель", ModelWidth), Fit("Несправність", FaultWidth),
+                "Дата", "Вартість", "Статус");
+        }
+
+        // Текст одного рядка таблиці: заявка з індексом i. Окремий метод, щоб до рядка можна було дописати
+        // ще й колонку (як у пошуку за всіма полями)
+        static string RowText(int i)
+        {
+            string date = accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+            return string.Format("{0,4} {1} {2} {3} {4,-11}{5,9:F2} {6}",
+                ids[i], Fit(clients[i], ClientWidth), Fit(models[i], ModelWidth), Fit(faults[i], FaultWidth),
+                date, costs[i], CategoryName(statuses[i]));
+        }
+
         // Шапка таблиці заявок (разом із лінією під нею)
         static void PrintTableHeader()
         {
-            Console.WriteLine("{0,4} {1} {2} {3} {4,-11}{5,9} {6}",
-                "№", Fit("ПІБ клієнта", ClientWidth), Fit("Модель", ModelWidth), Fit("Несправність", FaultWidth),
-                "Дата", "Вартість", "Статус");
+            Console.WriteLine(HeaderText());
             PrintLine(TableWidth);
         }
 
         // Один рядок таблиці: заявка з індексом i
         static void PrintRow(int i)
         {
-            string date = accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-            Console.WriteLine("{0,4} {1} {2} {3} {4,-11}{5,9:F2} {6}",
-                ids[i], Fit(clients[i], ClientWidth), Fit(models[i], ModelWidth), Fit(faults[i], FaultWidth),
-                date, costs[i], CategoryName(statuses[i]));
+            Console.WriteLine(RowText(i));
         }
 
         // Виводить усі заявки таблицею. Перебираємо до count, а не до Length
@@ -571,16 +584,21 @@ namespace ServiceCenter
             Console.WriteLine("Пошук заявок");
             Console.WriteLine("1 — за частиною ПІБ клієнта");
             Console.WriteLine("2 — за діапазоном вартості");
-            int kind = ReadInt("Що шукаємо: ", 1, 2);
+            Console.WriteLine("3 — за будь-яким текстовим полем");
+            int kind = ReadInt("Що шукаємо: ", 1, 3);
             Console.WriteLine();
 
             if (kind == 1)
             {
                 SearchByClient();
             }
-            else
+            else if (kind == 2)
             {
                 SearchByCostRange();
+            }
+            else
+            {
+                SearchAnywhere();
             }
         }
 
@@ -633,6 +651,105 @@ namespace ServiceCenter
 
             PrintLine(TableWidth);
             Console.WriteLine("Знайдено записів: " + found + ".");
+        }
+
+        // Чи збігається значення із запитом. mode 1 — запит де завгодно в значенні (IndexOf),
+        // mode 2 — лише з його початку (StartsWith). Регістр не враховується в обох режимах
+        static bool TextMatches(string value, string query, int mode)
+        {
+            if (mode == 1)
+            {
+                return value.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            return value.StartsWith(query, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Перелік полів заявки i, де знайшовся запит, через кому. Порожній рядок — збігів немає.
+        // Статус шукаємо за назвою з довідника, бо саме її бачить користувач
+        static string MatchedFields(int i, string query, int mode)
+        {
+            string fields = "";
+
+            if (TextMatches(clients[i], query, mode))
+            {
+                fields = fields + "ПІБ";
+            }
+
+            if (TextMatches(models[i], query, mode))
+            {
+                if (fields.Length > 0)
+                {
+                    fields = fields + ", ";
+                }
+                fields = fields + "Модель";
+            }
+
+            if (TextMatches(faults[i], query, mode))
+            {
+                if (fields.Length > 0)
+                {
+                    fields = fields + ", ";
+                }
+                fields = fields + "Несправність";
+            }
+
+            if (TextMatches(CategoryName(statuses[i]), query, mode))
+            {
+                if (fields.Length > 0)
+                {
+                    fields = fields + ", ";
+                }
+                fields = fields + "Статус";
+            }
+
+            return fields;
+        }
+
+        // Один запит у всіх текстових полях запису: показує заявки, де знайшлося хоч десь,
+        // і поруч — у яких саме полях. Режим: 1 — будь-де в значенні, 2 — лише з початку значення
+        static void SearchAnywhere()
+        {
+            string query = Normalize(ReadLineSafe("Запит: "));
+            if (query.Length == 0)
+            {
+                Console.WriteLine("Нічого шукати: запит порожній.");
+                return;
+            }
+
+            Console.WriteLine("Де шукати в значенні");
+            Console.WriteLine("1 — будь-де");
+            Console.WriteLine("2 — лише з початку");
+            int mode = ReadInt("Режим: ", 1, 2);
+            Console.WriteLine();
+
+            string modeName = mode == 1 ? "будь-де в значенні" : "з початку значення";
+            int found = 0;
+            for (int i = 0; i < count; i++)
+            {
+                string fields = MatchedFields(i, query, mode);
+                if (fields.Length == 0)
+                {
+                    continue;
+                }
+
+                if (found == 0)
+                {
+                    // PadRight(TableWidth): статус у кінці рядка різної довжини, а стовпець збігу має стояти рівно
+                    Console.WriteLine(HeaderText().PadRight(TableWidth) + "  Збіг у полі");
+                    PrintLine(TableWidth + 14);
+                }
+                Console.WriteLine(RowText(i).PadRight(TableWidth) + "  " + fields);
+                found++;
+            }
+
+            if (found == 0)
+            {
+                Console.WriteLine("За запитом «" + query + "» (" + modeName + ") нічого не знайдено.");
+                return;
+            }
+
+            PrintLine(TableWidth + 14);
+            Console.WriteLine("Знайдено записів: " + found + " (" + modeName + ").");
         }
 
         // Пошук за діапазоном вартості: обидві межі входять у діапазон
