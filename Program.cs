@@ -78,6 +78,12 @@ namespace ServiceCenter
         const string CategoriesFile = "categories.txt";
         const string UsersFile = "users.txt";
 
+        // CSV для обміну з Excel та іншими програмами. Роздільник винесено в константу, а не розсипано по коду:
+        // українські Excel і LibreOffice інколи чекають «;», і тоді міняється лише ця константа.
+        // Роздільник має бути одним символом: розбір рядка порівнює саме з першим символом
+        const string Separator = ",";
+        const string CsvFile = "records.csv";
+
         // Індекс користувача, що увійшов, у масивах користувачів; -1 — ніхто не увійшов
         static int currentUser = -1;
 
@@ -168,6 +174,7 @@ namespace ServiceCenter
                 case "17": ShowHashDemo(); Pause(); break;
                 case "18": SaveAll(); Pause(); break;
                 case "19": LoadFromMenu(); Pause(); break;
+                case "20": ExportCsv(); Pause(); break;
                 case "0": Logout(); Pause(); break;
                 default: ShowWrongChoice(); Pause(); break;
             }
@@ -206,6 +213,7 @@ namespace ServiceCenter
             MenuLine("17", "дослід: відбитки паролів");
             MenuLine("18", "зберегти дані у файли");
             MenuLine("19", "завантажити дані з файлів");
+            MenuLine("20", "експорт заявок у CSV");
             Console.WriteLine("0 — вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
@@ -1898,6 +1906,84 @@ namespace ServiceCenter
             }
         }
 
+        // ---------- Обмін даними: CSV ----------
+
+        // Значення для CSV: якщо всередині є роздільник, лапки або перенесення рядка, його беруть у лапки.
+        // Порядок важливий: спершу подвоюємо наявні лапки, і лише потім огортаємо все в лапки.
+        // Навпаки — подвоїлися б і ті лапки, що ми щойно додали навколо значення
+        static string Escape(string? value)
+        {
+            if (value == null)
+            {
+                return "";
+            }
+
+            bool needQuotes = value.Contains(Separator)
+                || value.Contains("\"")
+                || value.Contains("\n")
+                || value.Contains("\r");
+
+            if (!needQuotes)
+            {
+                return value;
+            }
+
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        // Перший рядок файлу: назви стовпців, за якими Excel підписує колонки
+        static string CsvHeader()
+        {
+            return string.Join(Separator,
+                "Номер", "Клієнт", "Модель", "Несправність", "Дата", "Вартість", "Статус");
+        }
+
+        // Один запис — один рядок. Текстові поля проходять через Escape; число й дата — у явних форматах.
+        // Дата — "dd.MM.yyyy", вартість — "F2" з InvariantCulture: українська локаль написала б «1850,00»,
+        // а кома при комі-роздільнику розірвала б рядок на зайве поле
+        static string CsvLine(int i)
+        {
+            return string.Join(Separator,
+                ids[i].ToString(CultureInfo.InvariantCulture),
+                Escape(clients[i]),
+                Escape(models[i]),
+                Escape(faults[i]),
+                accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
+                costs[i].ToString("F2", CultureInfo.InvariantCulture),
+                statuses[i].ToString(CultureInfo.InvariantCulture));
+        }
+
+        // Пункт меню 20: вивантажує всі заявки у records.csv поруч з іншими файлами даних
+        static void ExportCsv()
+        {
+            string path = PathTo(CsvFile);
+
+            // count + 1: один рядок під заголовок
+            string[] lines = new string[count + 1];
+            lines[0] = CsvHeader();
+
+            for (int i = 0; i < count; i++)
+            {
+                lines[i + 1] = CsvLine(i);
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);   // UTF-8 з BOM: так Excel не зіпсує кирилицю
+                Console.WriteLine("Вивантажено записів: " + count);
+                Console.WriteLine("Файл: " + path);
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Не вдалося записати: " + e.Message);
+                Console.WriteLine("Можливо, файл відкритий в Excel або іншій програмі.");
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine("Немає прав на запис: " + e.Message);
+            }
+        }
+
         // ---------- Користувачі ----------
 
         // Відбиток пароля: число, пораховане з кодів символів. Множення на 31 перед додаванням
@@ -2116,6 +2202,7 @@ namespace ServiceCenter
                 case "16":
                 case "17":
                 case "18":
+                case "20":   // експорт лише читає дані, тож доступний і користувачу
                     return true;
                 default:
                     return false;
