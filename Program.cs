@@ -21,6 +21,7 @@ namespace ServiceCenter
         const int NameField = 1;    // ПІБ клієнта, назва статусу
         const int ModelField = 2;   // модель ноутбука
         const int FaultField = 3;   // опис несправності
+        const int LoginField = 4;   // логін користувача
 
         const int ClientWidth = 22;
         const int ModelWidth = 16;
@@ -71,6 +72,9 @@ namespace ServiceCenter
         static int userCount = 0;
         static int nextUserId = 1;
 
+        // Індекс користувача, що увійшов, у масивах користувачів; -1 — ніхто не увійшов
+        static int currentUser = -1;
+
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
@@ -79,37 +83,52 @@ namespace ServiceCenter
 
             while (running)
             {
-                ShowMenu(count, Capacity);
-                string? choice = Console.ReadLine();
-                Console.WriteLine();
-
-                switch (choice)
+                // До входу не доступна жодна дія меню: спершу стартове меню входу й реєстрації
+                if (currentUser == -1)
                 {
-                    case "1": PrintRequests(); Pause(); break;
-                    case "2": AddRequest(); Pause(); break;
-                    case "3": SearchMenu(); Pause(); break;
-                    case "4": EditRequest(); Pause(); break;
-                    case "5": DeleteRequest(); Pause(); break;
-                    case "6": ShowPivot(); Pause(); break;
-                    case "7": FillSampleData(); Pause(); break;
-                    case "8": ShowAbout(); Pause(); break;
-                    case "9": RunCostTable(); Pause(); break;
-                    case "10": RunWorkloadTable(); Pause(); break;
-                    case "11": ShowPassingDemo(); Pause(); break;
-                    case "12": CategoryMenu(); Console.Clear(); break;
-                    case "13": ShowSummary(); Pause(); break;
-                    case "14": ShowCodeExperiment(); Pause(); break;
-                    case "0": running = false; break;
-                    default: ShowWrongChoice(); Pause(); break;
+                    running = AuthMenu();
+                }
+                else
+                {
+                    RunMenuStep();
                 }
             }
 
             Console.WriteLine("До побачення.");
         }
 
+        // Один крок головного меню для користувача, що увійшов
+        static void RunMenuStep()
+        {
+            ShowMenu(count, Capacity);
+            string? choice = Console.ReadLine();
+            Console.WriteLine();
+
+            switch (choice)
+            {
+                case "1": PrintRequests(); Pause(); break;
+                case "2": AddRequest(); Pause(); break;
+                case "3": SearchMenu(); Pause(); break;
+                case "4": EditRequest(); Pause(); break;
+                case "5": DeleteRequest(); Pause(); break;
+                case "6": ShowPivot(); Pause(); break;
+                case "7": FillSampleData(); Pause(); break;
+                case "8": ShowAbout(); Pause(); break;
+                case "9": RunCostTable(); Pause(); break;
+                case "10": RunWorkloadTable(); Pause(); break;
+                case "11": ShowPassingDemo(); Pause(); break;
+                case "12": CategoryMenu(); Console.Clear(); break;
+                case "13": ShowSummary(); Pause(); break;
+                case "14": ShowCodeExperiment(); Pause(); break;
+                case "0": Logout(); Pause(); break;
+                default: ShowWrongChoice(); Pause(); break;
+            }
+        }
+
         static void ShowMenu(int count, int capacity)
         {
             Console.WriteLine("=== Сервісний центр ===");
+            Console.WriteLine("Користувач: " + logins[currentUser] + " (" + roles[currentUser] + ")");
             Console.WriteLine("Заявок у сховищі: " + count + " з " + capacity);
             Console.WriteLine("1 — показати всі заявки");
             Console.WriteLine("2 — додати заявку");
@@ -125,7 +144,7 @@ namespace ServiceCenter
             Console.WriteLine("12 — довідник статусів");
             Console.WriteLine("13 — підсумки за заявками");
             Console.WriteLine("14 — дослід: коди символів і байти");
-            Console.WriteLine("0 — вихід");
+            Console.WriteLine("0 — вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
 
@@ -1387,6 +1406,106 @@ namespace ServiceCenter
             StoreUser(FirstAdminLogin, PasswordHash(FirstAdminPassword), "Адміністратор системи", RoleAdmin);
         }
 
+        // Реєстрація: логін унікальний без урахування регістру, пароль не коротший за PasswordMin,
+        // роль завжди «користувач»: якби її питали, перший же охочий зробив би себе адміністратором.
+        // Усе збираємо в локальні змінні й записуємо наприкінці, щоб не лишити напівзаповнений запис
+        static bool Register()
+        {
+            if (userCount == UserCapacity)
+            {
+                Console.WriteLine("Більше користувачів додати не можна.");
+                return false;
+            }
+
+            string login = ReadText("Логін: ", 3, LoginMax, LoginField);
+
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine("Такий логін уже зайнятий.");
+                    return false;
+                }
+            }
+
+            string password = ReadPassword("Пароль: ");
+            if (password.Length < PasswordMin)
+            {
+                Console.WriteLine("Пароль закороткий: потрібно щонайменше " + PasswordMin + " символи.");
+                return false;
+            }
+
+            string fullName = ReadText("Прізвище та ім'я: ", 2, ClientMax, NameField);
+
+            StoreUser(login, PasswordHash(password), fullName, RoleUser);
+            Console.WriteLine("Користувача " + login + " створено. Тепер можна увійти.");
+            return true;
+        }
+
+        // Вхід: повертає індекс користувача або -1. Повідомлення одне на обидва випадки
+        // (немає такого логіна, неправильний пароль, вимкнений обліковий запис),
+        // інакше стороння людина дізналася б, які логіни існують.
+        // Пароль питаємо завжди, навіть якщо логін порожній: поведінка однакова для всіх
+        static int Login()
+        {
+            string login = Normalize(ReadLineSafe("Логін: "));
+            string password = ReadPassword("Пароль: ");
+            int hash = PasswordHash(password);
+
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase)
+                    && hashes[i] == hash
+                    && userActive[i])
+                {
+                    return i;
+                }
+            }
+
+            Console.WriteLine("Неправильний логін або пароль.");
+            return -1;
+        }
+
+        // Стартове меню до входу. Повертає false, коли треба завершити програму
+        static bool AuthMenu()
+        {
+            Console.WriteLine("=== Сервісний центр: вхід ===");
+            Console.WriteLine("1 — увійти");
+            Console.WriteLine("2 — зареєструватися");
+            Console.WriteLine("0 — вихід з програми");
+            int choice = ReadInt("Ваш вибір: ", 0, 2);
+            Console.WriteLine();
+
+            if (choice == 0)
+            {
+                return false;
+            }
+
+            if (choice == 1)
+            {
+                int index = Login();
+                if (index != -1)
+                {
+                    currentUser = index;
+                    Console.WriteLine("Вітаємо, " + fullNames[index] + " (" + roles[index] + ").");
+                }
+            }
+            else
+            {
+                Register();
+            }
+
+            Pause();
+            return true;
+        }
+
+        // Вихід з облікового запису: після нього знову доступне лише стартове меню
+        static void Logout()
+        {
+            currentUser = -1;
+            Console.WriteLine("Ви вийшли з облікового запису.");
+        }
+
         // ---------- Коди символів ----------
 
         // Вигляд символу в таблиці: пробіл і керівні символи показуємо словом, бо самі вони на екрані не видно
@@ -1688,6 +1807,26 @@ namespace ServiceCenter
             return CountLetters(value) >= 1;
         }
 
+        // Логін: літери, цифри та знаки _ - . без пробілів; хоч одна літера, щоб «123» не був логіном
+        static bool LooksLikeLogin(string value)
+        {
+            if (value.Length < 3)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (!char.IsLetterOrDigit(c) && c != '_' && c != '-' && c != '.')
+                {
+                    return false;
+                }
+            }
+
+            return CountLetters(value) >= 1;
+        }
+
         // Опис несправності вільний (коми, дужки, цифри), але без службових символів і щонайменше з двома літерами
         static bool LooksLikeFault(string value)
         {
@@ -1738,6 +1877,11 @@ namespace ServiceCenter
             if (kind == FaultField && !LooksLikeFault(value))
             {
                 return "без службових символів, щонайменше дві літери.";
+            }
+
+            if (kind == LoginField && !LooksLikeLogin(value))
+            {
+                return "літери, цифри та знаки _ - . без пробілів, хоч одна літера.";
             }
 
             return "";
