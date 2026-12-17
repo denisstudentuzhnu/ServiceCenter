@@ -175,6 +175,7 @@ namespace ServiceCenter
                 case "18": SaveAll(); Pause(); break;
                 case "19": LoadFromMenu(); Pause(); break;
                 case "20": ExportCsv(); Pause(); break;
+                case "21": ImportCsv(); Pause(); break;
                 case "0": Logout(); Pause(); break;
                 default: ShowWrongChoice(); Pause(); break;
             }
@@ -214,6 +215,7 @@ namespace ServiceCenter
             MenuLine("18", "зберегти дані у файли");
             MenuLine("19", "завантажити дані з файлів");
             MenuLine("20", "експорт заявок у CSV");
+            MenuLine("21", "імпорт заявок з CSV");
             Console.WriteLine("0 — вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
@@ -1981,6 +1983,289 @@ namespace ServiceCenter
             catch (UnauthorizedAccessException e)
             {
                 Console.WriteLine("Немає прав на запис: " + e.Message);
+            }
+        }
+
+        // Скільки полів у рядку заявки: номер, клієнт, модель, несправність, дата, вартість, статус
+        const int CsvFields = 7;
+        // Розмір буфера розбору рядка: поля понад це число лише рахуються, у масив не пишуться
+        const int CsvBuffer = 16;
+        // Скільки відкинутих рядків запам'ятовуємо для звіту (решта лише рахується)
+        const int RejectMax = 100;
+
+        // Розбиває рядок CSV на поля з урахуванням лапок: роздільник усередині лапок — частина значення,
+        // а подвоєні лапки всередині дають одну лапку. Повертає кількість полів або -1, якщо лапки не закрито.
+        // Звичайний Split(',') тут не годиться: «"Перегрів, шум кулера"» він розірвав би надвоє.
+        // Поля пишуться в fields, але не далі за його розмір; рахуються всі, тож довгий рядок не вийде за межі масиву
+        static int SplitCsvLine(string line, string[] fields)
+        {
+            int found = 0;
+            string current = "";
+            bool inQuotes = false;
+            bool fieldStart = true;   // лапка відкриває значення лише на його початку: у «15" екран» вона звичайний символ
+
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+
+                if (inQuotes)
+                {
+                    if (c == '"')
+                    {
+                        if (i + 1 < line.Length && line[i + 1] == '"')
+                        {
+                            current += '"';   // дві лапки підряд — одна лапка у значенні
+                            i++;
+                        }
+                        else
+                        {
+                            inQuotes = false;
+                        }
+                    }
+                    else
+                    {
+                        current += c;
+                    }
+                }
+                else if (c == '"' && fieldStart)
+                {
+                    inQuotes = true;
+                    fieldStart = false;
+                }
+                else if (c == Separator[0])
+                {
+                    if (found < fields.Length)
+                    {
+                        fields[found] = current;
+                    }
+                    found++;
+                    current = "";
+                    fieldStart = true;
+                }
+                else
+                {
+                    current += c;
+                    fieldStart = false;
+                }
+            }
+
+            if (inQuotes)
+            {
+                return -1;
+            }
+
+            if (found < fields.Length)
+            {
+                fields[found] = current;
+            }
+            found++;
+            return found;
+        }
+
+        // Перевіряє одне поле за одним і перетворює їх на типи. Повертає false і причину, якщо щось не так.
+        // Усі числа й дата — через TryParse: битий рядок у чужому файлі очікуваний, винятки для цього надто дорогі.
+        // Правила ті самі, що при введенні з клавіатури (CheckText, дата, діапазон вартості)
+        static bool TryParseCsvRow(string[] f, out int id, out string client, out string model, out string fault,
+            out DateTime date, out double cost, out int status, out string reason)
+        {
+            id = 0;
+            client = "";
+            model = "";
+            fault = "";
+            date = DateTime.MinValue;
+            cost = 0;
+            status = 0;
+            reason = "";
+
+            string idText = f[0].Trim();
+            if (!int.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out id))
+            {
+                reason = "номер «" + idText + "» не є числом";
+                return false;
+            }
+            if (id < 1)
+            {
+                reason = "номер " + id + " має бути додатним";
+                return false;
+            }
+
+            client = Normalize(f[1]);
+            string problem = CheckText(client, 2, ClientMax, NameField);
+            if (problem.Length > 0)
+            {
+                reason = "клієнт «" + client + "»: " + problem;
+                return false;
+            }
+
+            model = Normalize(f[2]);
+            problem = CheckText(model, 2, ModelMax, ModelField);
+            if (problem.Length > 0)
+            {
+                reason = "модель «" + model + "»: " + problem;
+                return false;
+            }
+
+            fault = Normalize(f[3]);
+            problem = CheckText(fault, 2, FaultMax, FaultField);
+            if (problem.Length > 0)
+            {
+                reason = "несправність «" + fault + "»: " + problem;
+                return false;
+            }
+
+            string dateText = f[4].Trim();
+            if (!DateTime.TryParseExact(dateText, "dd.MM.yyyy", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out date))
+            {
+                reason = "дата «" + dateText + "» не існує або не у форматі дд.мм.рррр";
+                return false;
+            }
+            if (date > DateTime.Today)
+            {
+                reason = "дата «" + dateText + "» у майбутньому";
+                return false;
+            }
+            if (date.Year < 2000)
+            {
+                reason = "дата «" + dateText + "» надто давня";
+                return false;
+            }
+
+            string costText = f[5].Trim();
+            if (!double.TryParse(costText, NumberStyles.Float, CultureInfo.InvariantCulture, out cost))
+            {
+                reason = "вартість «" + costText + "» не є числом (дробове пишуть через крапку)";
+                return false;
+            }
+            if (!(cost >= 0 && cost <= 100000))   // у такій формі NaN теж не проходить
+            {
+                reason = "вартість «" + costText + "» поза діапазоном 0–100000";
+                return false;
+            }
+
+            string statusText = f[6].Trim();
+            if (!int.TryParse(statusText, NumberStyles.Integer, CultureInfo.InvariantCulture, out status))
+            {
+                reason = "статус «" + statusText + "» не є числом";
+                return false;
+            }
+            if (CategoryIndex(status) == -1)
+            {
+                reason = "статусу з кодом " + status + " немає в довіднику";
+                return false;
+            }
+
+            return true;
+        }
+
+        // Пункт меню 21 (рівень А): читає records.csv і додає прийняті рядки до наявних записів.
+        // Файл може прийти звідки завгодно, тому битий рядок не обвалює програму, а потрапляє у звіт
+        static void ImportCsv()
+        {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
+            string path = PathTo(CsvFile);
+            string[] lines;
+
+            try
+            {
+                lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine("Файл не знайдено: " + path);
+                return;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Не вдалося прочитати файл: " + e.Message);
+                return;
+            }
+
+            string[] fields = new string[CsvBuffer];
+            int[] rejectedLines = new int[RejectMax];
+            string[] rejectedReasons = new string[RejectMax];
+            int read = 0;       // скільки рядків із даними прочитано (заголовок і порожні не рахуються)
+            int taken = 0;      // скільки прийнято
+            int rejected = 0;   // скільки відкинуто
+            bool firstRow = true;
+            bool headerSkipped = false;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;   // порожній рядок — не запис і не помилка
+                }
+
+                int n = SplitCsvLine(lines[i], fields);
+
+                // Заголовок: перший непорожній рядок, у якого перше поле не є числом
+                if (firstRow)
+                {
+                    firstRow = false;
+                    if (n >= 1 && !int.TryParse(fields[0].Trim(), out _))
+                    {
+                        headerSkipped = true;
+                        continue;
+                    }
+                }
+
+                read++;
+                string reason = "";
+
+                if (n == -1)
+                {
+                    reason = "незакриті лапки";
+                }
+                else if (n != CsvFields)
+                {
+                    reason = "полів " + n + " замість " + CsvFields;   // без цієї перевірки fields[6] міг би бути порожнім
+                }
+                else if (count == Capacity)
+                {
+                    reason = "сховище заповнене";
+                }
+                else if (TryParseCsvRow(fields, out _, out string client, out string model, out string fault,
+                    out DateTime date, out double cost, out int status, out reason))
+                {
+                    StoreRequest(client, model, fault, date, cost, status);   // номер присвоює програма
+                    taken++;
+                    continue;
+                }
+
+                if (rejected < RejectMax)
+                {
+                    rejectedLines[rejected] = i + 1;   // номер рядка у файлі, як його бачить людина
+                    rejectedReasons[rejected] = reason;
+                }
+                rejected++;
+            }
+
+            PrintImportReport(path, headerSkipped, read, taken, rejected, rejectedLines, rejectedReasons);
+        }
+
+        // Звіт про імпорт: мовчазний пропуск — найгірший варіант, дані зникли, а користувач упевнений, що все гаразд
+        static void PrintImportReport(string path, bool headerSkipped, int read, int taken, int rejected,
+            int[] rejectedLines, string[] rejectedReasons)
+        {
+            Console.WriteLine("Файл: " + path);
+            Console.WriteLine(headerSkipped ? "Заголовок пропущено." : "Заголовка у файлі немає.");
+            Console.WriteLine("Прочитано рядків: " + read);
+            Console.WriteLine("Прийнято: " + taken);
+            Console.WriteLine("Відкинуто: " + rejected);
+
+            int shown = rejected < RejectMax ? rejected : RejectMax;
+            for (int i = 0; i < shown; i++)
+            {
+                Console.WriteLine("  рядок " + rejectedLines[i] + ": " + rejectedReasons[i]);
+            }
+            if (rejected > shown)
+            {
+                Console.WriteLine("  …і ще " + (rejected - shown) + " відкинутих рядків.");
             }
         }
 
