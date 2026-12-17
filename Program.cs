@@ -75,6 +75,7 @@ namespace ServiceCenter
                     case "11": ShowPassingDemo(); Pause(); break;
                     case "12": CategoryMenu(); Console.Clear(); break;
                     case "13": ShowSummary(); Pause(); break;
+                    case "14": ShowCodeExperiment(); Pause(); break;
                     case "0": running = false; break;
                     default: ShowWrongChoice(); Pause(); break;
                 }
@@ -100,6 +101,7 @@ namespace ServiceCenter
             Console.WriteLine("11 — дослід: значиме і посилальне");
             Console.WriteLine("12 — довідник статусів");
             Console.WriteLine("13 — підсумки за заявками");
+            Console.WriteLine("14 — дослід: коди символів і байти");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -1280,6 +1282,77 @@ namespace ServiceCenter
             Console.WriteLine("До виклику:    repairCosts[0] = " + repairCosts[0]);
             IncreaseFirstElement(repairCosts);
             Console.WriteLine("Після виклику: repairCosts[0] = " + repairCosts[0]);
+        }
+
+        // ---------- Коди символів ----------
+
+        // Вигляд символу в таблиці: пробіл і керівні символи показуємо словом, бо самі вони на екрані не видно
+        static string ShowChar(string symbol)
+        {
+            if (symbol == " ")
+            {
+                return "(пробіл)";
+            }
+
+            if (symbol.Length == 1 && char.IsControl(symbol[0]))
+            {
+                return "(керівний)";
+            }
+
+            return symbol;
+        }
+
+        // Для кожного символу рядка виводить код Unicode, скільки байтів він займає в UTF-8 і самі байти,
+        // а внизу — підсумковий розмір у символах і в байтах.
+        // Емодзі в C# — це дві одиниці char (сурогатна пара), тому перебираємо рядок вручну:
+        // якщо взяти value[i] окремо, половина емодзі дасть безглуздий код і зайві байти
+        static void PrintCodeTable(string text)
+        {
+            if (text.Length == 0)
+            {
+                Console.WriteLine("Рядок порожній, досліджувати нічого.");
+                return;
+            }
+
+            Console.WriteLine("{0,-12}{1,10}{2,10}{3,8}  {4}", "Символ", "Код", "Hex", "Байтів", "Байти UTF-8");
+            PrintLine(56);
+
+            int symbols = 0;
+            int bytes = 0;
+            int i = 0;
+            while (i < text.Length)
+            {
+                // Сурогатна пара: старша половина, за нею молодша — разом вони один символ
+                int length = 1;
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    length = 2;
+                }
+
+                string symbol = text.Substring(i, length);
+                int code = length == 2 ? char.ConvertToUtf32(text, i) : (int)text[i];
+                byte[] encoded = Encoding.UTF8.GetBytes(symbol);
+
+                Console.WriteLine("{0,-12}{1,10}{2,10}{3,8}  {4}",
+                    ShowChar(symbol), code, "U+" + code.ToString("X4"), encoded.Length, BitConverter.ToString(encoded));
+
+                symbols++;
+                bytes += encoded.Length;
+                i += length;
+            }
+
+            PrintLine(56);
+            Console.WriteLine("Символів (кодових позицій): " + symbols);
+            Console.WriteLine("text.Length (одиниць char): " + text.Length);
+            Console.WriteLine("Байтів у UTF-8: " + bytes + " (перевірка GetByteCount: " + Encoding.UTF8.GetByteCount(text) + ")");
+        }
+
+        // Пункт меню 14: читає рядок без нормалізації (пробіли теж символи) і виводить таблицю кодів
+        static void ShowCodeExperiment()
+        {
+            string text = ReadLineSafe("Рядок для дослідження: ");
+            Console.WriteLine();
+            PrintCodeTable(text);
         }
 
         static double CalculateWorkCost(double hours, double rate)
