@@ -49,9 +49,32 @@ namespace ServiceCenter
         static int catCount = 0;
         static int nextCatId = 1;
 
+        // Третя сутність — користувач. Масиви й лічильник — як у довідника.
+        // Пароль не зберігається: у hashes лежить лише число, пораховане з нього
+        const int UserCapacity = 20;
+        const int LoginMax = 20;
+        const int PasswordMin = 4;
+        const string RoleUser = "користувач";
+        const string RoleAdmin = "адміністратор";
+
+        // Перший адміністратор, якого програма створює сама, коли сховище користувачів порожнє
+        const string FirstAdminLogin = "admin";
+        const string FirstAdminPassword = "admin1234";
+
+        static int[] userIds = new int[UserCapacity];          // код користувача
+        static string[] logins = new string[UserCapacity];     // логін
+        static int[] hashes = new int[UserCapacity];           // відбиток пароля
+        static string[] fullNames = new string[UserCapacity];  // прізвище та ім'я
+        static string[] roles = new string[UserCapacity];      // роль
+        static bool[] userActive = new bool[UserCapacity];     // чи може користувач входити
+
+        static int userCount = 0;
+        static int nextUserId = 1;
+
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+            EnsureAdmin();
             bool running = true;
 
             while (running)
@@ -1282,6 +1305,86 @@ namespace ServiceCenter
             Console.WriteLine("До виклику:    repairCosts[0] = " + repairCosts[0]);
             IncreaseFirstElement(repairCosts);
             Console.WriteLine("Після виклику: repairCosts[0] = " + repairCosts[0]);
+        }
+
+        // ---------- Користувачі ----------
+
+        // Відбиток пароля: число, пораховане з кодів символів. Множення на 31 перед додаванням
+        // робить результат залежним від порядку літер: «абв» і «вба» дають різні відбитки.
+        // Переповнення int тут нормальне: за замовчуванням C# просто відкидає зайві біти.
+        // Це навчальний варіант, а не захист: справжні системи беруть повільні функції із сіллю
+        static int PasswordHash(string password)
+        {
+            int hash = 7;
+            for (int i = 0; i < password.Length; i++)
+            {
+                hash = hash * 31 + (int)password[i];
+            }
+            return hash;
+        }
+
+        // Вводить пароль, не показуючи його: замість літер на екрані зірочки.
+        // ReadKey(true) читає клавішу й не друкує її. «\b \b» — крок назад, пробіл поверх зірочки, ще крок назад
+        static string ReadPassword(string prompt)
+        {
+            Console.Write(prompt);
+            string password = "";
+
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(true);
+
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return password;
+                }
+
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (password.Length > 0)
+                    {
+                        password = password.Substring(0, password.Length - 1);
+                        Console.Write("\b \b");
+                    }
+                    continue;
+                }
+
+                // Стрілки, Esc, F-клавіші мають KeyChar = '\0': у пароль вони потрапити не повинні
+                if (char.IsControl(key.KeyChar))
+                {
+                    continue;
+                }
+
+                password += key.KeyChar;
+                Console.Write("*");
+            }
+        }
+
+        // Єдине місце, де записуються шість масивів користувача, щоб індекси не розсинхронізувалися.
+        // Місце й унікальність логіна перевіряє той, хто викликає цей метод
+        static void StoreUser(string login, int hash, string fullName, string role)
+        {
+            userIds[userCount] = nextUserId;
+            logins[userCount] = login;
+            hashes[userCount] = hash;
+            fullNames[userCount] = fullName;
+            roles[userCount] = role;
+            userActive[userCount] = true;
+            userCount++;   // збільшуємо лише після того, як усе записано
+            nextUserId++;
+        }
+
+        // Перший адміністратор з'являється сам, лише коли користувачів ще немає.
+        // Інакше в порожній програмі ніхто не зміг би увійти
+        static void EnsureAdmin()
+        {
+            if (userCount > 0)
+            {
+                return;
+            }
+
+            StoreUser(FirstAdminLogin, PasswordHash(FirstAdminPassword), "Адміністратор системи", RoleAdmin);
         }
 
         // ---------- Коди символів ----------
