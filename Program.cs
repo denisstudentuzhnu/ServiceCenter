@@ -1955,10 +1955,31 @@ namespace ServiceCenter
                 statuses[i].ToString(CultureInfo.InvariantCulture));
         }
 
-        // Пункт меню 20: вивантажує всі заявки у records.csv поруч з іншими файлами даних
+        // Питає, куди писати або звідки читати. Порожній ввід — records.csv у папці програми;
+        // ім'я без папки теж шукаємо в папці програми; повний шлях беремо як є.
+        // Лапки по краях прибираємо: Windows додає їх, коли шлях копіюють як шлях
+        static string ReadCsvPath(string prompt)
+        {
+            Console.Write(prompt);
+            string text = (Console.ReadLine() ?? "").Trim().Trim('"');
+
+            if (text.Length == 0)
+            {
+                return PathTo(CsvFile);
+            }
+
+            if (Path.IsPathRooted(text))
+            {
+                return text;
+            }
+
+            return PathTo(text);
+        }
+
+        // Пункт меню 20: вивантажує всі заявки у CSV-файл (за замовчуванням records.csv поруч з іншими файлами даних)
         static void ExportCsv()
         {
-            string path = PathTo(CsvFile);
+            string path = ReadCsvPath("Файл для експорту (Enter — " + CsvFile + " у папці програми): ");
 
             // count + 1: один рядок під заголовок
             string[] lines = new string[count + 1];
@@ -1975,14 +1996,31 @@ namespace ServiceCenter
                 Console.WriteLine("Вивантажено записів: " + count);
                 Console.WriteLine("Файл: " + path);
             }
+            // Кожна ситуація має свою гілку й своє зрозуміле повідомлення. Порядок важливий:
+            // DirectoryNotFoundException успадковує IOException, тому конкретна гілка стоїть ПЕРЕД загальною
+            // (інакше компілятор не пропустить: загальна перехопила б усе). catch (Exception) немає навмисно
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine("Папки не існує: " + Path.GetDirectoryName(path));
+                Console.WriteLine("Створіть її або вкажіть інший шлях.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("Немає прав на запис: " + path);
+                Console.WriteLine("Файл лише для читання, або шлях вказує на папку, або папка захищена від запису.");
+            }
             catch (IOException e)
             {
-                Console.WriteLine("Не вдалося записати: " + e.Message);
-                Console.WriteLine("Можливо, файл відкритий в Excel або іншій програмі.");
+                Console.WriteLine("Не вдалося записати файл: " + e.Message);
+                Console.WriteLine("Найімовірніше, він відкритий в Excel або іншій програмі. Закрийте його й повторіть.");
             }
-            catch (UnauthorizedAccessException e)
+            catch (ArgumentException)
             {
-                Console.WriteLine("Немає прав на запис: " + e.Message);
+                Console.WriteLine("Недопустимий шлях: " + path);
+            }
+            catch (NotSupportedException)
+            {
+                Console.WriteLine("Недопустимий формат шляху: " + path);
             }
         }
 
@@ -2158,6 +2196,51 @@ namespace ServiceCenter
             return true;
         }
 
+        // Читає всі рядки файлу. Повертає null, якщо файл прочитати не вдалося: тоді вже виведено причину.
+        // Чужий файл може бути відсутнім, лежати в неіснуючій папці, бути закритим для читання
+        // або заблокованим іншою програмою — у кожного випадку своя гілка
+        static string[]? ReadCsvLines(string path)
+        {
+            try
+            {
+                return File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine("Файл не знайдено: " + path);
+                Console.WriteLine("Перевірте ім'я або спершу виконайте експорт (пункт 20).");
+                return null;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine("Папки не існує: " + Path.GetDirectoryName(path));
+                Console.WriteLine("Перевірте шлях до файлу.");
+                return null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("Немає прав на читання: " + path);
+                Console.WriteLine("Можливо, шлях вказує на папку, а не на файл, або доступ закрито.");
+                return null;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Не вдалося прочитати файл: " + e.Message);
+                Console.WriteLine("Найімовірніше, він відкритий в Excel або іншій програмі. Закрийте його й повторіть.");
+                return null;
+            }
+            catch (ArgumentException)
+            {
+                Console.WriteLine("Недопустимий шлях: " + path);
+                return null;
+            }
+            catch (NotSupportedException)
+            {
+                Console.WriteLine("Недопустимий формат шляху: " + path);
+                return null;
+            }
+        }
+
         // Пункт меню 21 (рівень А): читає records.csv і додає прийняті рядки до наявних записів.
         // Файл може прийти звідки завгодно, тому битий рядок не обвалює програму, а потрапляє у звіт
         static void ImportCsv()
@@ -2167,22 +2250,11 @@ namespace ServiceCenter
                 return;
             }
 
-            string path = PathTo(CsvFile);
-            string[] lines;
-
-            try
+            string path = ReadCsvPath("Файл для імпорту (Enter — " + CsvFile + " у папці програми): ");
+            string[]? lines = ReadCsvLines(path);
+            if (lines == null)
             {
-                lines = File.ReadAllLines(path, Encoding.UTF8);
-            }
-            catch (FileNotFoundException)
-            {
-                Console.WriteLine("Файл не знайдено: " + path);
-                return;
-            }
-            catch (IOException e)
-            {
-                Console.WriteLine("Не вдалося прочитати файл: " + e.Message);
-                return;
+                return;   // причину вже показано, дані не змінено
             }
 
             string[] fields = new string[CsvBuffer];
