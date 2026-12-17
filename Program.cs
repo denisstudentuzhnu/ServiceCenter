@@ -129,6 +129,8 @@ namespace ServiceCenter
                 case "13": ShowSummary(); Pause(); break;
                 case "14": ShowCodeExperiment(); Pause(); break;
                 case "15": ShowUsers(); Pause(); break;
+                case "16": ChangePassword(); Pause(); break;
+                case "17": ShowHashDemo(); Pause(); break;
                 case "0": Logout(); Pause(); break;
                 default: ShowWrongChoice(); Pause(); break;
             }
@@ -163,6 +165,8 @@ namespace ServiceCenter
             MenuLine("13", "підсумки за заявками");
             MenuLine("14", "дослід: коди символів і байти");
             MenuLine("15", "користувачі системи");
+            MenuLine("16", "змінити пароль");
+            MenuLine("17", "дослід: відбитки паролів");
             Console.WriteLine("0 — вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
@@ -1599,6 +1603,8 @@ namespace ServiceCenter
                 case "8":
                 case "13":
                 case "14":
+                case "16":
+                case "17":
                     return true;
                 default:
                     return false;
@@ -1625,6 +1631,83 @@ namespace ServiceCenter
 
             PrintLine(72);
             Console.WriteLine("Користувачів: " + userCount + " з " + UserCapacity + ".");
+        }
+
+        // Зміна пароля того, хто увійшов: поточний пароль перевіряється за відбитком,
+        // новий вводиться двічі, щоб помилка в невидимому введенні не залишила без доступу.
+        // Нічого не змінюється, доки не пройдено всі перевірки
+        static void ChangePassword()
+        {
+            if (currentUser == -1)
+            {
+                Console.WriteLine("Спершу увійдіть.");
+                return;
+            }
+
+            string current = ReadPassword("Поточний пароль: ");
+            if (PasswordHash(current) != hashes[currentUser])
+            {
+                Console.WriteLine("Поточний пароль неправильний. Пароль не змінено.");
+                return;
+            }
+
+            string first = ReadPassword("Новий пароль: ");
+            if (first.Length < PasswordMin)
+            {
+                Console.WriteLine("Пароль закороткий: потрібно щонайменше " + PasswordMin + " символи. Пароль не змінено.");
+                return;
+            }
+
+            string second = ReadPassword("Новий пароль ще раз: ");
+            if (first != second)
+            {
+                Console.WriteLine("Паролі не збіглися. Пароль не змінено.");
+                return;
+            }
+
+            if (PasswordHash(first) == hashes[currentUser])
+            {
+                Console.WriteLine("Новий пароль збігається з поточним. Пароль не змінено.");
+                return;
+            }
+
+            hashes[currentUser] = PasswordHash(first);
+            Console.WriteLine("Пароль змінено.");
+        }
+
+        // Наївний «відбиток» — проста сума кодів символів. Потрібен лише для порівняння з PasswordHash
+        static int CodeSum(string password)
+        {
+            int sum = 0;
+            for (int i = 0; i < password.Length; i++)
+            {
+                sum += (int)password[i];
+            }
+            return sum;
+        }
+
+        // Дослід: відбитки чотирьох паролів поруч із сумою кодів
+        static void ShowHashDemo()
+        {
+            string[] samples = { "qwerty", "Parol2026", "ytrewq", "qwerty" };
+            string[] notes = { "еталон", "інший пароль", "ті самі символи, інший порядок", "той самий пароль удруге" };
+
+            Console.WriteLine("{0,-12}{1,14}{2,12}  {3}", "Пароль", "Відбиток", "Сума кодів", "Примітка");
+            PrintLine(74);
+
+            for (int i = 0; i < samples.Length; i++)
+            {
+                Console.WriteLine("{0,-12}{1,14}{2,12}  {3}", samples[i], PasswordHash(samples[i]), CodeSum(samples[i]), notes[i]);
+            }
+
+            PrintLine(74);
+            Console.WriteLine("Рядки 1 і 4 (однаковий пароль): відбитки "
+                + (PasswordHash(samples[0]) == PasswordHash(samples[3]) ? "збіглися" : "різні"));
+            Console.WriteLine("Рядки 1 і 2 (різні паролі): відбитки "
+                + (PasswordHash(samples[0]) == PasswordHash(samples[1]) ? "збіглися" : "різні"));
+            Console.WriteLine("Рядки 1 і 3 (переставлені символи): відбитки "
+                + (PasswordHash(samples[0]) == PasswordHash(samples[2]) ? "збіглися" : "різні")
+                + ", суми кодів " + (CodeSum(samples[0]) == CodeSum(samples[2]) ? "збіглися" : "різні"));
         }
 
         // Вихід з облікового запису: після нього знову доступне лише стартове меню
