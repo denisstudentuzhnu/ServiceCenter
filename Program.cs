@@ -81,6 +81,9 @@ namespace ServiceCenter
         // Індекс користувача, що увійшов, у масивах користувачів; -1 — ніхто не увійшов
         static int currentUser = -1;
 
+        // Ознака «є незбережені зміни»: її ставлять усі методи, що правлять дані, а скидає збереження або завантаження
+        static bool unsaved = false;
+
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
@@ -102,7 +105,31 @@ namespace ServiceCenter
                 }
             }
 
+            if (unsaved)
+            {
+                AskSaveOnExit();
+            }
+
             Console.WriteLine("До побачення.");
+        }
+
+        // При виході, якщо після останнього збереження щось змінювалося, питаємо, чи зберегти
+        static void AskSaveOnExit()
+        {
+            Console.Write("Є незбережені зміни. Зберегти перед виходом? (так/ні): ");
+            string? answer = Console.ReadLine();
+
+            if (answer != null && answer.Trim().ToLower() == "так")
+            {
+                if (!SaveAll())
+                {
+                    Console.WriteLine("Не всі файли збережено: зміни можуть бути втрачені.");
+                }
+            }
+            else
+            {
+                Console.WriteLine("Зміни не збережено.");
+            }
         }
 
         // Один крок головного меню для користувача, що увійшов
@@ -250,6 +277,7 @@ namespace ServiceCenter
             statuses[count] = status;
             count++;   // збільшуємо лише після того, як усе записано
             nextId++;
+            unsaved = true;
         }
 
         // Додає заявку з клавіатури: номер призначає програма, а не користувач
@@ -471,6 +499,7 @@ namespace ServiceCenter
             catActive[catCount] = true;
             catCount++;   // збільшуємо лише після того, як усе записано
             nextCatId++;
+            unsaved = true;
         }
 
         // Додає статус: назва не порожня, не довша за CatNameMax і унікальна без урахування регістру
@@ -568,6 +597,7 @@ namespace ServiceCenter
             }
 
             catActive[index] = false;
+            unsaved = true;
             Console.WriteLine("Статус «" + catNames[index] + "» вимкнено. Старі заявки його зберігають, нові його не отримають.");
         }
 
@@ -954,6 +984,7 @@ namespace ServiceCenter
             accepted[index] = date;
             costs[index] = cost;
             statuses[index] = status;
+            unsaved = true;
 
             Console.WriteLine();
             Console.WriteLine("Заявку №" + id + " змінено:");
@@ -1110,6 +1141,7 @@ namespace ServiceCenter
                 costs[i] = costs[i + 1];
                 statuses[i] = statuses[i + 1];
             }
+            unsaved = true;
             count--;   // остання комірка тепер поза count і буде перезаписана наступним додаванням
 
             // nextId не зменшуємо: номер видаленої заявки більше ніколи не повториться
@@ -1832,6 +1864,12 @@ namespace ServiceCenter
             bool ok = SaveCategories();
             ok = SaveUsers() && ok;
             ok = SaveRecords() && ok;
+
+            // Ознаку скидаємо лише тоді, коли записалися всі три файли
+            if (ok)
+            {
+                unsaved = false;
+            }
             return ok;
         }
 
@@ -1845,6 +1883,7 @@ namespace ServiceCenter
             LoadCategories();
             LoadUsers();
             LoadRecords();
+            unsaved = false;   // у пам'яті те саме, що у файлах
             EnsureAdmin();   // якщо у файлі користувачів не лишилося жодного, адміністратора буде створено знову
 
             if (currentUser != -1)
@@ -1923,6 +1962,7 @@ namespace ServiceCenter
             userActive[userCount] = true;
             userCount++;   // збільшуємо лише після того, як усе записано
             nextUserId++;
+            unsaved = true;
         }
 
         // Перший адміністратор з'являється сам, лише коли користувачів ще немає.
@@ -2141,6 +2181,7 @@ namespace ServiceCenter
             }
 
             hashes[currentUser] = PasswordHash(first);
+            unsaved = true;
             Console.WriteLine("Пароль змінено.");
         }
 
@@ -2185,6 +2226,18 @@ namespace ServiceCenter
             if (!RequireAdmin())
             {
                 return;
+            }
+
+            // Завантаження замінює дані в пам'яті: незбережені зміни зникли б без попередження
+            if (unsaved)
+            {
+                Console.Write("Є незбережені зміни, завантаження їх затре. Продовжити? (так/ні): ");
+                string? answer = Console.ReadLine();
+                if (answer == null || answer.Trim().ToLower() != "так")
+                {
+                    Console.WriteLine("Скасовано.");
+                    return;
+                }
             }
 
             LoadAll();
