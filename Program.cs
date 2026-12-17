@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Text;
 
 namespace ServiceCenter
@@ -72,12 +73,18 @@ namespace ServiceCenter
         static int userCount = 0;
         static int nextUserId = 1;
 
+        // Файли даних: по одному на сутність. Лежать у папці програми (зазвичай bin\Debug\net8.0), а не поруч із кодом
+        const string RecordsFile = "records.txt";
+        const string CategoriesFile = "categories.txt";
+        const string UsersFile = "users.txt";
+
         // Індекс користувача, що увійшов, у масивах користувачів; -1 — ніхто не увійшов
         static int currentUser = -1;
 
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+            PrintDataPaths();
             EnsureAdmin();
             bool running = true;
 
@@ -1390,6 +1397,25 @@ namespace ServiceCenter
             Console.WriteLine("До виклику:    repairCosts[0] = " + repairCosts[0]);
             IncreaseFirstElement(repairCosts);
             Console.WriteLine("Після виклику: repairCosts[0] = " + repairCosts[0]);
+        }
+
+        // ---------- Файли даних ----------
+
+        // Повний шлях до файлу даних. Path.Combine сам ставить правильний роздільник.
+        // Без цього File.WriteAllText("data.txt", ...) пише у «робочу папку» програми, яку студенти шукають поруч із кодом
+        static string PathTo(string name)
+        {
+            return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        // Показує, куди підуть дані, щоб файл не доводилося шукати
+        static void PrintDataPaths()
+        {
+            Console.WriteLine("Папка даних: " + AppContext.BaseDirectory);
+            Console.WriteLine("  " + PathTo(RecordsFile));
+            Console.WriteLine("  " + PathTo(CategoriesFile));
+            Console.WriteLine("  " + PathTo(UsersFile));
+            Console.WriteLine();
         }
 
         // ---------- Користувачі ----------
