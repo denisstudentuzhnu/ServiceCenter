@@ -85,6 +85,7 @@ namespace ServiceCenter
         {
             Console.OutputEncoding = Encoding.UTF8;
             PrintDataPaths();
+            LoadRecords();
             EnsureAdmin();
             bool running = true;
 
@@ -138,6 +139,8 @@ namespace ServiceCenter
                 case "15": ShowUsers(); Pause(); break;
                 case "16": ChangePassword(); Pause(); break;
                 case "17": ShowHashDemo(); Pause(); break;
+                case "18": SaveRecords(); Pause(); break;
+                case "19": LoadFromMenu(); Pause(); break;
                 case "0": Logout(); Pause(); break;
                 default: ShowWrongChoice(); Pause(); break;
             }
@@ -174,6 +177,8 @@ namespace ServiceCenter
             MenuLine("15", "користувачі системи");
             MenuLine("16", "змінити пароль");
             MenuLine("17", "дослід: відбитки паролів");
+            MenuLine("18", "зберегти дані у файл");
+            MenuLine("19", "завантажити дані з файлу");
             Console.WriteLine("0 — вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
@@ -1418,6 +1423,183 @@ namespace ServiceCenter
             Console.WriteLine();
         }
 
+        // Читає всі рядки файлу даних. Повертає null, якщо файлу немає або його не вдалося прочитати:
+        // тоді викликальний метод нічого не змінює. Відсутній файл при першому запуску — не помилка
+        static string[]? ReadDataLines(string fileName)
+        {
+            string path = PathTo(fileName);
+
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл " + fileName + " не знайдено, цю частину даних не змінено.");
+                return null;
+            }
+
+            try
+            {
+                return File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Не вдалося прочитати " + fileName + ": " + e.Message);
+                return null;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine("Немає доступу до " + fileName + ": " + e.Message);
+                return null;
+            }
+        }
+
+        // Записує масив рядків у файл, затираючи попередній вміст. Повертає true, якщо вдалося.
+        // Файл може бути відкритий в іншій програмі, а папка — лише для читання: про це кажемо й живемо далі
+        static bool WriteDataLines(string fileName, string[] lines, string what)
+        {
+            try
+            {
+                File.WriteAllLines(PathTo(fileName), lines, Encoding.UTF8);
+                Console.WriteLine("Збережено " + what + ": " + lines.Length + ".");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Не вдалося зберегти " + fileName + ": " + e.Message);
+                return false;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine("Немає доступу до " + fileName + ": " + e.Message);
+                return false;
+            }
+        }
+
+        // Один запис — один рядок: номер;ПІБ;модель;несправність;дата;вартість;код статусу.
+        // Дата з явним форматом, дробове з InvariantCulture, інакше українська локаль напише «1250,50»,
+        // і кома розірве рядок на зайве поле
+        static string RecordToLine(int i)
+        {
+            return ids[i] + ";" + clients[i] + ";" + models[i] + ";" + faults[i] + ";"
+                + accepted[i].ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + ";"
+                + costs[i].ToString(CultureInfo.InvariantCulture) + ";"
+                + statuses[i];
+        }
+
+        // Масив lines має розмір count, а не Capacity, інакше у файл потрапила б сотня порожніх рядків
+        static bool SaveRecords()
+        {
+            string[] lines = new string[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                lines[i] = RecordToLine(i);
+            }
+
+            return WriteDataLines(RecordsFile, lines, "заявок");
+        }
+
+        // Завантажує заявки. Битий рядок пропускається й рахується, решта читається далі.
+        // count = 0 перед циклом: інакше завантаження додало б записи до наявних і подвоїло їх
+        static void LoadRecords()
+        {
+            string[]? lines = ReadDataLines(RecordsFile);
+            if (lines == null)
+            {
+                return;
+            }
+
+            count = 0;
+            int bad = 0;
+            int maxId = 0;
+            bool full = false;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                // Останній рядок файлу майже завжди порожній: це не запис і не помилка
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                // У файлі записів більше, ніж уміщає масив
+                if (count == Capacity)
+                {
+                    full = true;
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 7)
+                {
+                    bad++;   // без цієї перевірки неповний рядок обвалив би програму на parts[6]
+                    continue;
+                }
+
+                if (!int.TryParse(parts[0], out int id) || id < 1 || FindIndexById(ids, count, id) != -1)
+                {
+                    bad++;
+                    continue;
+                }
+
+                string client = Normalize(parts[1]);
+                string model = Normalize(parts[2]);
+                string fault = Normalize(parts[3]);
+                if (CheckText(client, 2, ClientMax, NameField).Length > 0
+                    || CheckText(model, 2, ModelMax, ModelField).Length > 0
+                    || CheckText(fault, 2, FaultMax, FaultField).Length > 0)
+                {
+                    bad++;
+                    continue;
+                }
+
+                if (!DateTime.TryParseExact(parts[4], "dd.MM.yyyy", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out DateTime date))
+                {
+                    bad++;
+                    continue;
+                }
+
+                if (!double.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out double cost)
+                    || !(cost >= 0 && cost <= 100000))
+                {
+                    bad++;
+                    continue;
+                }
+
+                if (!int.TryParse(parts[6], out int status) || status < 1)
+                {
+                    bad++;
+                    continue;
+                }
+
+                ids[count] = id;
+                clients[count] = client;
+                models[count] = model;
+                faults[count] = fault;
+                accepted[count] = date;
+                costs[count] = cost;
+                statuses[count] = status;
+                count++;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            // Наступний номер — після найбільшого завантаженого, щоб номери не повторювалися
+            nextId = maxId + 1;
+
+            Console.WriteLine("Завантажено заявок: " + count + ".");
+            if (bad > 0)
+            {
+                Console.WriteLine("Пропущено пошкоджених рядків: " + bad + ".");
+            }
+            if (full)
+            {
+                Console.WriteLine("Сховище заповнене, решту рядків файлу не завантажено.");
+            }
+        }
+
         // ---------- Користувачі ----------
 
         // Відбиток пароля: число, пораховане з кодів символів. Множення на 31 перед додаванням
@@ -1634,6 +1816,7 @@ namespace ServiceCenter
                 case "14":
                 case "16":
                 case "17":
+                case "18":
                     return true;
                 default:
                     return false;
@@ -1737,6 +1920,17 @@ namespace ServiceCenter
             Console.WriteLine("Рядки 1 і 3 (переставлені символи): відбитки "
                 + (PasswordHash(samples[0]) == PasswordHash(samples[2]) ? "збіглися" : "різні")
                 + ", суми кодів " + (CodeSum(samples[0]) == CodeSum(samples[2]) ? "збіглися" : "різні"));
+        }
+
+        // Пункт меню 19: завантаження замінює дані в пам'яті, тому доступне лише адміністратору
+        static void LoadFromMenu()
+        {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
+            LoadRecords();
         }
 
         // Вихід з облікового запису: після нього знову доступне лише стартове меню
@@ -2077,7 +2271,7 @@ namespace ServiceCenter
             return CountLetters(value) >= 1;
         }
 
-        // Опис несправності вільний (коми, дужки, цифри), але без службових символів і щонайменше з двома літерами
+        // Опис несправності вільний (коми, дужки, цифри), але без службових символів і «;» і щонайменше з двома літерами
         static bool LooksLikeFault(string value)
         {
             if (value.Length < 2)
@@ -2087,7 +2281,8 @@ namespace ServiceCenter
 
             for (int i = 0; i < value.Length; i++)
             {
-                if (char.IsControl(value[i]))
+                // «;» заборонено: це роздільник полів у файлі, і він розірвав би рядок запису
+                if (char.IsControl(value[i]) || value[i] == ';')
                 {
                     return false;
                 }
@@ -2126,7 +2321,7 @@ namespace ServiceCenter
 
             if (kind == FaultField && !LooksLikeFault(value))
             {
-                return "без службових символів, щонайменше дві літери.";
+                return "без службових символів і знака «;», щонайменше дві літери.";
             }
 
             if (kind == LoginField && !LooksLikeLogin(value))
