@@ -2241,13 +2241,47 @@ namespace ServiceCenter
             }
         }
 
-        // Пункт меню 21 (рівень А): читає records.csv і додає прийняті рядки до наявних записів.
-        // Файл може прийти звідки завгодно, тому битий рядок не обвалює програму, а потрапляє у звіт
+        // Режими імпорту: додати до наявних записів або замінити ними все сховище
+        const int ImportAppend = 1;
+        const int ImportReplace = 2;
+
+        // Користувач обирає режим до початку імпорту. 0 — скасувати
+        static int ReadImportMode()
+        {
+            Console.WriteLine("Що зробити з прочитаними записами?");
+            Console.WriteLine("1 — додати до наявних (заявки дістануть нові номери)");
+            Console.WriteLine("2 — замінити ними все сховище (номери беруться з файлу)");
+            Console.WriteLine("0 — скасувати");
+            return ReadInt("Ваш вибір: ", 0, 2);
+        }
+
+        // Пункт меню 21: читає CSV і додає прийняті рядки до наявних записів або замінює ними все сховище.
+        // Файл може прийти звідки завгодно, тому битий рядок не обвалює програму, а потрапляє у звіт.
+        // Спершу все розбирається в окремі масиви, і лише потім змінюється сховище: так заміна не знищить
+        // наявні дані, якщо у файлі не знайшлося жодного коректного запису
         static void ImportCsv()
         {
             if (!RequireAdmin())
             {
                 return;
+            }
+
+            int mode = ReadImportMode();
+            if (mode == 0)
+            {
+                Console.WriteLine("Скасовано.");
+                return;
+            }
+
+            if (mode == ImportReplace && count > 0)
+            {
+                Console.Write("У сховищі " + count + " заявок, їх буде видалено. Продовжити? (так/ні): ");
+                string? answer = Console.ReadLine();
+                if (answer == null || answer.Trim().ToLower() != "так")
+                {
+                    Console.WriteLine("Скасовано.");
+                    return;
+                }
             }
 
             string path = ReadCsvPath("Файл для імпорту (Enter — " + CsvFile + " у папці програми): ");
@@ -2257,12 +2291,26 @@ namespace ServiceCenter
                 return;   // причину вже показано, дані не змінено
             }
 
+            // Скільки заявок узагалі можна прийняти: при заміні — все сховище, при додаванні — вільні комірки
+            int room = mode == ImportReplace ? Capacity : Capacity - count;
+
+            // Прийняті рядки чекають в окремих масивах, доки не стане ясно, що робити зі сховищем
+            int[] newIds = new int[Capacity];
+            string[] newClients = new string[Capacity];
+            string[] newModels = new string[Capacity];
+            string[] newFaults = new string[Capacity];
+            DateTime[] newDates = new DateTime[Capacity];
+            double[] newCosts = new double[Capacity];
+            int[] newStatuses = new int[Capacity];
+
             string[] fields = new string[CsvBuffer];
             int[] rejectedLines = new int[RejectMax];
             string[] rejectedReasons = new string[RejectMax];
             int read = 0;       // скільки рядків із даними прочитано (заголовок і порожні не рахуються)
             int taken = 0;      // скільки прийнято
-            int rejected = 0;   // скільки відкинуто
+            int rejected = 0;   // скільки відкинуто через помилки
+            int overflow = 0;   // скільки коректних рядків не вмістилося у сховище
+            int firstOverflowLine = 0;
             bool firstRow = true;
             bool headerSkipped = false;
 
@@ -2288,6 +2336,13 @@ namespace ServiceCenter
 
                 read++;
                 string reason = "";
+                int id = 0;
+                string client = "";
+                string model = "";
+                string fault = "";
+                DateTime date = DateTime.MinValue;
+                double cost = 0;
+                int status = 0;
 
                 if (n == -1)
                 {
@@ -2297,16 +2352,36 @@ namespace ServiceCenter
                 {
                     reason = "полів " + n + " замість " + CsvFields;   // без цієї перевірки fields[6] міг би бути порожнім
                 }
-                else if (count == Capacity)
+                else if (TryParseCsvRow(fields, out id, out client, out model, out fault,
+                    out date, out cost, out status, out reason))
                 {
-                    reason = "сховище заповнене";
-                }
-                else if (TryParseCsvRow(fields, out _, out string client, out string model, out string fault,
-                    out DateTime date, out double cost, out int status, out reason))
-                {
-                    StoreRequest(client, model, fault, date, cost, status);   // номер присвоює програма
-                    taken++;
-                    continue;
+                    if (mode == ImportReplace && FindIndexById(newIds, taken, id) != -1)
+                    {
+                        // При заміні номери беруться з файлу, тож двох однакових бути не може
+                        reason = "номер " + id + " повторюється у файлі";
+                    }
+                    else if (taken == room)
+                    {
+                        // Рядок коректний, але місця немає: не помилка даних, а переповнення, тому рахуємо окремо
+                        overflow++;
+                        if (firstOverflowLine == 0)
+                        {
+                            firstOverflowLine = i + 1;
+                        }
+                        continue;
+                    }
+                    else
+                    {
+                        newIds[taken] = id;
+                        newClients[taken] = client;
+                        newModels[taken] = model;
+                        newFaults[taken] = fault;
+                        newDates[taken] = date;
+                        newCosts[taken] = cost;
+                        newStatuses[taken] = status;
+                        taken++;
+                        continue;
+                    }
                 }
 
                 if (rejected < RejectMax)
@@ -2317,12 +2392,61 @@ namespace ServiceCenter
                 rejected++;
             }
 
-            PrintImportReport(path, headerSkipped, read, taken, rejected, rejectedLines, rejectedReasons);
+            PrintImportReport(path, headerSkipped, read, taken, rejected, rejectedLines, rejectedReasons,
+                overflow, firstOverflowLine);
+
+            if (mode == ImportAppend)
+            {
+                for (int k = 0; k < taken; k++)
+                {
+                    StoreRequest(newClients[k], newModels[k], newFaults[k], newDates[k], newCosts[k], newStatuses[k]);
+                }
+
+                if (taken > 0)
+                {
+                    Console.WriteLine("Додано заявок: " + taken + " (номери з " + ids[count - taken] + " по " + ids[count - 1] + ").");
+                }
+                else
+                {
+                    Console.WriteLine("Нічого не додано.");
+                }
+                return;
+            }
+
+            // Заміна: порожній результат не повинен стерти наявні дані
+            if (taken == 0)
+            {
+                Console.WriteLine("У файлі немає жодного коректного запису: сховище не змінено.");
+                return;
+            }
+
+            count = 0;
+            int maxId = 0;
+            for (int k = 0; k < taken; k++)
+            {
+                ids[count] = newIds[k];
+                clients[count] = newClients[k];
+                models[count] = newModels[k];
+                faults[count] = newFaults[k];
+                accepted[count] = newDates[k];
+                costs[count] = newCosts[k];
+                statuses[count] = newStatuses[k];
+                count++;
+
+                if (newIds[k] > maxId)
+                {
+                    maxId = newIds[k];
+                }
+            }
+
+            nextId = maxId + 1;   // наступний номер — після найбільшого, щоб номери не повторювалися
+            unsaved = true;
+            Console.WriteLine("Сховище замінено: тепер у ньому заявок: " + count + ".");
         }
 
         // Звіт про імпорт: мовчазний пропуск — найгірший варіант, дані зникли, а користувач упевнений, що все гаразд
         static void PrintImportReport(string path, bool headerSkipped, int read, int taken, int rejected,
-            int[] rejectedLines, string[] rejectedReasons)
+            int[] rejectedLines, string[] rejectedReasons, int overflow, int firstOverflowLine)
         {
             Console.WriteLine("Файл: " + path);
             Console.WriteLine(headerSkipped ? "Заголовок пропущено." : "Заголовка у файлі немає.");
@@ -2338,6 +2462,13 @@ namespace ServiceCenter
             if (rejected > shown)
             {
                 Console.WriteLine("  …і ще " + (rejected - shown) + " відкинутих рядків.");
+            }
+
+            if (overflow > 0)
+            {
+                Console.WriteLine("Не вмістилося у сховище (на " + Capacity + " заявок): " + overflow
+                    + ", починаючи з рядка " + firstOverflowLine
+                    + (taken > 0 ? ". Завантажено стільки, скільки влізло." : ". Вільного місця немає."));
             }
         }
 
