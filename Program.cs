@@ -104,6 +104,14 @@ namespace ServiceCenter
             string? choice = Console.ReadLine();
             Console.WriteLine();
 
+            // Пункт, якого роль не бачить, не виконується, навіть якщо номер ввели навмання
+            if (!IsMenuItemAllowed(choice))
+            {
+                ShowWrongChoice();
+                Pause();
+                return;
+            }
+
             switch (choice)
             {
                 case "1": PrintRequests(); Pause(); break;
@@ -120,8 +128,18 @@ namespace ServiceCenter
                 case "12": CategoryMenu(); Console.Clear(); break;
                 case "13": ShowSummary(); Pause(); break;
                 case "14": ShowCodeExperiment(); Pause(); break;
+                case "15": ShowUsers(); Pause(); break;
                 case "0": Logout(); Pause(); break;
                 default: ShowWrongChoice(); Pause(); break;
+            }
+        }
+
+        // Пункт меню виводиться лише тоді, коли поточна роль має до нього доступ
+        static void MenuLine(string number, string text)
+        {
+            if (IsMenuItemAllowed(number))
+            {
+                Console.WriteLine(number + " — " + text);
             }
         }
 
@@ -130,20 +148,21 @@ namespace ServiceCenter
             Console.WriteLine("=== Сервісний центр ===");
             Console.WriteLine("Користувач: " + logins[currentUser] + " (" + roles[currentUser] + ")");
             Console.WriteLine("Заявок у сховищі: " + count + " з " + capacity);
-            Console.WriteLine("1 — показати всі заявки");
-            Console.WriteLine("2 — додати заявку");
-            Console.WriteLine("3 — знайти заявки");
-            Console.WriteLine("4 — змінити заявку");
-            Console.WriteLine("5 — видалити заявку");
-            Console.WriteLine("6 — зведена таблиця");
-            Console.WriteLine("7 — заповнити тестовими даними");
-            Console.WriteLine("8 — довідка про застосунок");
-            Console.WriteLine("9 — таблиця вартості ремонту");
-            Console.WriteLine("10 — завантаження майстрів за тиждень");
-            Console.WriteLine("11 — дослід: значиме і посилальне");
-            Console.WriteLine("12 — довідник статусів");
-            Console.WriteLine("13 — підсумки за заявками");
-            Console.WriteLine("14 — дослід: коди символів і байти");
+            MenuLine("1", "показати всі заявки");
+            MenuLine("2", "додати заявку");
+            MenuLine("3", "знайти заявки");
+            MenuLine("4", "змінити заявку");
+            MenuLine("5", "видалити заявку");
+            MenuLine("6", "зведена таблиця");
+            MenuLine("7", "заповнити тестовими даними");
+            MenuLine("8", "довідка про застосунок");
+            MenuLine("9", "таблиця вартості ремонту");
+            MenuLine("10", "завантаження майстрів за тиждень");
+            MenuLine("11", "дослід: значиме і посилальне");
+            MenuLine("12", "довідник статусів");
+            MenuLine("13", "підсумки за заявками");
+            MenuLine("14", "дослід: коди символів і байти");
+            MenuLine("15", "користувачі системи");
             Console.WriteLine("0 — вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
@@ -217,6 +236,11 @@ namespace ServiceCenter
         // Додає заявку з клавіатури: номер призначає програма, а не користувач
         static void AddRequest()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             // Перевірка на заповненість стоїть ДО запитань і запису
             if (count == Capacity)
             {
@@ -312,6 +336,11 @@ namespace ServiceCenter
         // Записує через StoreCategory і StoreRequest, тож масиви лишаються узгодженими
         static void FillSampleData()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             if (catCount == 0)
             {
                 string[] sampleCategories = { "Прийнято", "У роботі", "Готово", "Видано", "Чекає запчастин", "Скасовано" };
@@ -386,6 +415,11 @@ namespace ServiceCenter
         // Підменю довідника: працює, поки користувач не обере «назад»
         static void CategoryMenu()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             bool back = false;
             while (!back)
             {
@@ -423,6 +457,11 @@ namespace ServiceCenter
         // Додає статус: назва не порожня, не довша за CatNameMax і унікальна без урахування регістру
         static void AddCategory()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             if (catCount == CatCapacity)
             {
                 Console.WriteLine("Довідник заповнений.");
@@ -483,6 +522,11 @@ namespace ServiceCenter
         // і мають лишитися з назвою, а нові заявки цей статус уже не отримають
         static void DisableCategory()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             if (catCount == 0)
             {
                 Console.WriteLine("Довідник порожній, вимикати нічого.");
@@ -856,6 +900,11 @@ namespace ServiceCenter
         // порожній Enter лишає поле як було. Номер заявки не редагується.
         static void EditRequest()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє, змінювати нічого.");
@@ -1002,6 +1051,11 @@ namespace ServiceCenter
         // порожнє сховище, неіснуючий номер, відмова від підтвердження
         static void DeleteRequest()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє, видаляти нічого.");
@@ -1311,6 +1365,11 @@ namespace ServiceCenter
         // Дослід: виводить значення до і після виклику обох методів
         static void ShowPassingDemo()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             int diagnostics = 150;
             double[] repairCosts = { 1200, 850, 2300 };
 
@@ -1499,6 +1558,75 @@ namespace ServiceCenter
             return true;
         }
 
+        static bool IsAdmin()
+        {
+            return currentUser >= 0 && roles[currentUser] == RoleAdmin;
+        }
+
+        // Захист самої дії, а не лише меню: сховати пункт — не те саме, що заборонити.
+        // Кожен метод, який змінює дані чи показує службове, питає це першим рядком і сам відмовляє
+        static bool RequireAdmin()
+        {
+            if (IsAdmin())
+            {
+                return true;
+            }
+
+            Console.WriteLine("Недостатньо прав: цю дію може виконати лише адміністратор.");
+            return false;
+        }
+
+        // Які пункти головного меню доступні поточній ролі. Адміністратору — усі;
+        // користувачу — перегляд, пошук, зведена таблиця, підсумки, довідка й досліди
+        static bool IsMenuItemAllowed(string? item)
+        {
+            if (currentUser == -1 || item == null)
+            {
+                return false;
+            }
+
+            if (IsAdmin())
+            {
+                return true;
+            }
+
+            switch (item)
+            {
+                case "0":
+                case "1":
+                case "3":
+                case "6":
+                case "8":
+                case "13":
+                case "14":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        // Перелік користувачів (без відбитків паролів) — лише для адміністратора
+        static void ShowUsers()
+        {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
+            Console.WriteLine("{0,4} {1,-20} {2,-24} {3,-14} {4}", "Код", "Логін", "Прізвище та ім'я", "Роль", "Стан");
+            PrintLine(72);
+
+            for (int i = 0; i < userCount; i++)
+            {
+                string state = userActive[i] ? "активний" : "вимкнений";
+                Console.WriteLine("{0,4} {1} {2} {3} {4}",
+                    userIds[i], Fit(logins[i], 20), Fit(fullNames[i], 24), Fit(roles[i], 14), state);
+            }
+
+            PrintLine(72);
+            Console.WriteLine("Користувачів: " + userCount + " з " + UserCapacity + ".");
+        }
+
         // Вихід з облікового запису: після нього знову доступне лише стартове меню
         static void Logout()
         {
@@ -1589,6 +1717,11 @@ namespace ServiceCenter
 
         static void RunCostTable()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             double start = ReadDouble("Початок проміжку, год: ", 0.1, 24);
             double end = ReadDouble("Кінець проміжку, год: ", start, 24);
             double step = ReadDouble("Крок, год: ", 0.05, 5);
@@ -1622,6 +1755,11 @@ namespace ServiceCenter
 
         static void RunWorkloadTable()
         {
+            if (!RequireAdmin())
+            {
+                return;
+            }
+
             int rows = ReadInt("Кількість майстрів: ", 1, 20);
             int cols = ReadInt("Кількість днів: ", 1, 7);
 
