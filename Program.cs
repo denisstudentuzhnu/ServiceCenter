@@ -85,7 +85,7 @@ namespace ServiceCenter
         {
             Console.OutputEncoding = Encoding.UTF8;
             PrintDataPaths();
-            LoadRecords();
+            LoadAll();
             EnsureAdmin();
             bool running = true;
 
@@ -139,7 +139,7 @@ namespace ServiceCenter
                 case "15": ShowUsers(); Pause(); break;
                 case "16": ChangePassword(); Pause(); break;
                 case "17": ShowHashDemo(); Pause(); break;
-                case "18": SaveRecords(); Pause(); break;
+                case "18": SaveAll(); Pause(); break;
                 case "19": LoadFromMenu(); Pause(); break;
                 case "0": Logout(); Pause(); break;
                 default: ShowWrongChoice(); Pause(); break;
@@ -177,8 +177,8 @@ namespace ServiceCenter
             MenuLine("15", "користувачі системи");
             MenuLine("16", "змінити пароль");
             MenuLine("17", "дослід: відбитки паролів");
-            MenuLine("18", "зберегти дані у файл");
-            MenuLine("19", "завантажити дані з файлу");
+            MenuLine("18", "зберегти дані у файли");
+            MenuLine("19", "завантажити дані з файлів");
             Console.WriteLine("0 — вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
@@ -1565,7 +1565,8 @@ namespace ServiceCenter
                     continue;
                 }
 
-                if (!int.TryParse(parts[6], out int status) || status < 1)
+                // Довідник уже завантажено, тому код статусу є з чим звіряти
+                if (!int.TryParse(parts[6], out int status) || CategoryIndex(status) == -1)
                 {
                     bad++;
                     continue;
@@ -1597,6 +1598,262 @@ namespace ServiceCenter
             if (full)
             {
                 Console.WriteLine("Сховище заповнене, решту рядків файлу не завантажено.");
+            }
+        }
+
+        // Розбір прапорця «1» / «0» зі стовпця «активний»
+        static bool TryParseFlag(string text, out bool value)
+        {
+            value = false;
+            if (text == "1")
+            {
+                value = true;
+                return true;
+            }
+            return text == "0";
+        }
+
+        // Довідник: код;назва;активний (1 або 0)
+        static bool SaveCategories()
+        {
+            string[] lines = new string[catCount];
+
+            for (int i = 0; i < catCount; i++)
+            {
+                lines[i] = catIds[i] + ";" + catNames[i] + ";" + (catActive[i] ? "1" : "0");
+            }
+
+            return WriteDataLines(CategoriesFile, lines, "позицій довідника");
+        }
+
+        static void LoadCategories()
+        {
+            string[]? lines = ReadDataLines(CategoriesFile);
+            if (lines == null)
+            {
+                return;
+            }
+
+            catCount = 0;
+            int bad = 0;
+            int maxId = 0;
+            bool full = false;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                if (catCount == CatCapacity)
+                {
+                    full = true;
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 3)
+                {
+                    bad++;
+                    continue;
+                }
+
+                if (!int.TryParse(parts[0], out int id) || id < 1 || CategoryIndex(id) != -1)
+                {
+                    bad++;
+                    continue;
+                }
+
+                string name = Normalize(parts[1]);
+                if (CheckText(name, 2, CatNameMax, NameField).Length > 0)
+                {
+                    bad++;
+                    continue;
+                }
+
+                if (!TryParseFlag(parts[2], out bool active))
+                {
+                    bad++;
+                    continue;
+                }
+
+                catIds[catCount] = id;
+                catNames[catCount] = name;
+                catActive[catCount] = active;
+                catCount++;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            nextCatId = maxId + 1;
+
+            Console.WriteLine("Завантажено позицій довідника: " + catCount + ".");
+            if (bad > 0)
+            {
+                Console.WriteLine("Пропущено пошкоджених рядків довідника: " + bad + ".");
+            }
+            if (full)
+            {
+                Console.WriteLine("Довідник заповнений, решту рядків файлу не завантажено.");
+            }
+        }
+
+        // Користувачі: код;логін;відбиток;прізвище та ім'я;роль;активний (1 або 0).
+        // Лише відбиток пароля, самого пароля у файлі немає
+        static bool SaveUsers()
+        {
+            string[] lines = new string[userCount];
+
+            for (int i = 0; i < userCount; i++)
+            {
+                lines[i] = userIds[i] + ";" + logins[i] + ";" + hashes[i].ToString(CultureInfo.InvariantCulture) + ";"
+                    + fullNames[i] + ";" + roles[i] + ";" + (userActive[i] ? "1" : "0");
+            }
+
+            return WriteDataLines(UsersFile, lines, "користувачів");
+        }
+
+        // Індекс користувача за логіном без урахування регістру або -1
+        static int FindUserByLogin(string login)
+        {
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        static void LoadUsers()
+        {
+            string[]? lines = ReadDataLines(UsersFile);
+            if (lines == null)
+            {
+                return;
+            }
+
+            userCount = 0;
+            int bad = 0;
+            int maxId = 0;
+            bool full = false;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+
+                if (userCount == UserCapacity)
+                {
+                    full = true;
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 6)
+                {
+                    bad++;
+                    continue;
+                }
+
+                if (!int.TryParse(parts[0], out int id) || id < 1)
+                {
+                    bad++;
+                    continue;
+                }
+
+                string login = Normalize(parts[1]);
+                string fullName = Normalize(parts[3]);
+                if (CheckText(login, 3, LoginMax, LoginField).Length > 0
+                    || CheckText(fullName, 2, ClientMax, NameField).Length > 0
+                    || FindUserByLogin(login) != -1)
+                {
+                    bad++;
+                    continue;
+                }
+
+                if (!int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hash))
+                {
+                    bad++;
+                    continue;
+                }
+
+                // Роль — лише одна з двох відомих: вписана у файл вручну «бог» не пройде
+                string role = parts[4].Trim();
+                if (role != RoleUser && role != RoleAdmin)
+                {
+                    bad++;
+                    continue;
+                }
+
+                if (!TryParseFlag(parts[5], out bool active))
+                {
+                    bad++;
+                    continue;
+                }
+
+                userIds[userCount] = id;
+                logins[userCount] = login;
+                hashes[userCount] = hash;
+                fullNames[userCount] = fullName;
+                roles[userCount] = role;
+                userActive[userCount] = active;
+                userCount++;
+
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            nextUserId = maxId + 1;
+
+            Console.WriteLine("Завантажено користувачів: " + userCount + ".");
+            if (bad > 0)
+            {
+                Console.WriteLine("Пропущено пошкоджених рядків користувачів: " + bad + ".");
+            }
+            if (full)
+            {
+                Console.WriteLine("Сховище користувачів заповнене, решту рядків файлу не завантажено.");
+            }
+        }
+
+        // Зберігає всі три сутності. Усі три спроби роблять навіть тоді, коли одна не вдалася
+        static bool SaveAll()
+        {
+            bool ok = SaveCategories();
+            ok = SaveUsers() && ok;
+            ok = SaveRecords() && ok;
+            return ok;
+        }
+
+        // Завантажує всі три сутності в порядку залежностей: довідник, потім користувачі, потім заявки.
+        // Заявки посилаються на коди статусів, тож без довідника їх не було б з чим звіряти.
+        // Після завантаження користувачів індекс того, хто увійшов, міг змінитися, тому шукаємо його за логіном
+        static void LoadAll()
+        {
+            string who = currentUser == -1 ? "" : logins[currentUser];
+
+            LoadCategories();
+            LoadUsers();
+            LoadRecords();
+            EnsureAdmin();   // якщо у файлі користувачів не лишилося жодного, адміністратора буде створено знову
+
+            if (currentUser != -1)
+            {
+                currentUser = FindUserByLogin(who);
+                if (currentUser == -1)
+                {
+                    Console.WriteLine("Вашого облікового запису у файлі немає: виконано вихід.");
+                }
             }
         }
 
@@ -1930,7 +2187,7 @@ namespace ServiceCenter
                 return;
             }
 
-            LoadRecords();
+            LoadAll();
         }
 
         // Вихід з облікового запису: після нього знову доступне лише стартове меню
